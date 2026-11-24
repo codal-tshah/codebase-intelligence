@@ -135,6 +135,7 @@ TOOLS: tuple[ToolSpec, ...] = (
     ToolSpec(
         "explore_neighborhood",
         "Bounded dependency neighborhood around a node (1-3 hops): lifted edges, confidence, and evidence. "
+        "Optional edge_types only filters returned edges (BFS reachability is unchanged). "
         "Does not return the full explore canvas.",
         _obj(
             {
@@ -148,7 +149,7 @@ TOOLS: tuple[ToolSpec, ...] = (
                 "edge_types": {
                     "type": "array",
                     "items": _STR,
-                    "description": "Optional filter, e.g. HTTP_CALLS, CALLS, IMPORTS",
+                    "description": "Optional post-filter on returned lifted edges (does not change BFS frontier)",
                 },
                 "limit": {"type": "integer", "minimum": 1, "maximum": 200},
             },

@@ -78,7 +78,7 @@ Errors: `{"detail": <string|list>, "request_id": "<id>"}`; header `X-Request-ID`
 | `status` | Counts + freshness |
 | `search` | Symbol search |
 | `node` | Node detail (+ package/module, evidence, relations) |
-| `explore neighborhood` | Bounded neighborhood (`--direction`, `--depth` 1-3, `--types`, `--limit`) |
+| `explore neighborhood` | Bounded neighborhood (`--direction`, `--depth` 1-3, `--types` post-filters returned edges only, `--limit`) |
 | `explore relations` | Typed relations (`--direction`, `--types`, `--limit`) |
 | `path` | Shortest path (`--max-hops` 1–30) |
 | `refs` | Incoming references (`find_references`) |
@@ -103,7 +103,7 @@ Global: `--project` / `-p`, `--json`. Verify flags: `uv run ci <cmd> --help`.
 
 From `ci_mcp.server.build_server` (wrap `toolspec` unless noted):
 
-`list_projects`, `index_project`, `index_status`, `project_overview`, `search_nodes`, `get_node` (edges include `confidence`, `extractor`, source line, and `evidence`), `explore_neighborhood` (1-3 hops, lifted edges, optional `edge_types`, `limit` ≤200, `truncated` when capped), `list_relations` (per-edge evidence; optional `edge_types`; `CONTAINS` allowed for hierarchy), `list_endpoints`, `trace_endpoint` (chain hops after the endpoint include `evidence` on traversed edges), `get_callers`, `get_callees` (CALLS-only; each hop includes `confidence` and `evidence`), `impact_analysis`, `impact_of_working_tree`, `find_path` (`max_hops` 1–30), `list_models`, `build_context` (optional `token_budget`: caps source snippet **characters** ≈ `4 × token_budget` across primary + `related_source`; echoes `snippet_chars_used` / `snippet_char_budget`; `missing_evidence` lists truncation, omission, and absent source; nested `node` from `get_node`; `callers` / `callees` / `models` include per-hop `evidence`), `find_references` (each reference includes `evidence`), `list_jobs`, `suggest_optimizations`, `generate_docs`, `read_source`, `search_code`.
+`list_projects`, `index_project`, `index_status`, `project_overview`, `search_nodes`, `get_node` (edges include `confidence`, `extractor`, source line, and `evidence`), `explore_neighborhood` (1-3 hops, lifted edges; `edge_types` post-filters the response, not the BFS frontier; `limit` ≤200, `truncated` when capped), `list_relations` (per-edge evidence; optional `edge_types`; `CONTAINS` allowed for hierarchy), `list_endpoints`, `trace_endpoint` (chain hops after the endpoint include `evidence` on traversed edges), `get_callers`, `get_callees` (CALLS-only; each hop includes `confidence` and `evidence`), `impact_analysis`, `impact_of_working_tree`, `find_path` (`max_hops` 1–30), `list_models`, `build_context` (optional `token_budget`: caps source snippet **characters** ≈ `4 × token_budget` across primary + `related_source`; echoes `snippet_chars_used` / `snippet_char_budget`; `missing_evidence` lists truncation, omission, and absent source; nested `node` from `get_node`; `callers` / `callees` / `models` include per-hop `evidence`), `find_references` (each reference includes `evidence`), `list_jobs`, `suggest_optimizations`, `generate_docs`, `read_source`, `search_code`.
 
 ## Verify
 

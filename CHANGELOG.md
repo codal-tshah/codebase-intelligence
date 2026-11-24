@@ -2,6 +2,14 @@
 
 All notable changes. Dates are when the work landed on a branch; versions are not tagged yet.
 
+## Unreleased: CLI & MCP explore acceptance (2026-11-24)
+
+### Added
+- **Tests:** `test_m3_explore_acceptance.py` — fullstack, mixed_monorepo, duplicate_routes workflows; neighborhood `edge_types` post-filter semantics; CLI/MCP/API parity and bounds.
+
+### Changed
+- **Docs:** neighborhood `edge_types` documented as a response filter, not a BFS constraint (CLI, MCP toolspec, user guide).
+
 ## Unreleased: CLI & MCP graph explore (2026-11-24)
 
 ### Added

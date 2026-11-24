@@ -108,7 +108,11 @@ ci refs get_item --json
 ci source web/src/api/client.ts --start 1 --end 40 --json
 ```
 
-**Limits:** neighborhood depth is 1-3 (same as the API). Relation and neighborhood lists cap at 200 rows and set `truncated: true` when more exist. Relationship responses include evidence tiers; treat **medium** on HTTP as possible ambiguity when multiple backends share a path.
+**Limits:** neighborhood depth is 1-3 (same as the API). Relation and neighborhood lists cap at 200 rows and set `truncated: true` when more exist.
+
+**Neighborhood `edge_types`:** on `ci explore neighborhood` and MCP `explore_neighborhood`, type filters apply to the **returned edge list** only. The BFS frontier still walks all dependency edges (same as `GET .../graph/neighborhood`). Use `list_relations` for direct edges from one node without lifting.
+
+Relationship responses include evidence tiers; treat **medium** on HTTP as possible ambiguity when multiple backends share a path (`http_ambiguous_route_match`).
 
 AI agents use the same queries via `ci mcp` (`explore_neighborhood`, `list_relations`, plus existing `build_context` and `find_references`).
 
