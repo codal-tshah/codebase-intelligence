@@ -122,8 +122,61 @@ TOOLS: tuple[ToolSpec, ...] = (
     ToolSpec(
         "find_path",
         "Shortest dependency path between two nodes (names or ids), e.g. a component and a database model.",
-        _obj({"source": _STR, "target": _STR}, ["source", "target"]),
-        lambda t, source, target: t.find_path(source, target),
+        _obj(
+            {
+                "source": _STR,
+                "target": _STR,
+                "max_hops": {"type": "integer", "minimum": 1, "maximum": 30},
+            },
+            ["source", "target"],
+        ),
+        lambda t, source, target, max_hops=12: t.find_path(source, target, max_hops=max_hops),
+    ),
+    ToolSpec(
+        "explore_neighborhood",
+        "Bounded dependency neighborhood around a node (1-3 hops): lifted edges, confidence, and evidence. "
+        "Does not return the full explore canvas.",
+        _obj(
+            {
+                "node": {**_STR, "description": "Node id or resolvable name"},
+                "direction": {
+                    "type": "string",
+                    "enum": ["in", "out", "both"],
+                    "description": "Traversal direction (default both)",
+                },
+                "depth": {"type": "integer", "minimum": 1, "maximum": 3},
+                "edge_types": {
+                    "type": "array",
+                    "items": _STR,
+                    "description": "Optional filter, e.g. HTTP_CALLS, CALLS, IMPORTS",
+                },
+                "limit": {"type": "integer", "minimum": 1, "maximum": 200},
+            },
+            ["node"],
+        ),
+        lambda t, node, direction="both", depth=1, edge_types=None, limit=80: t.explore_neighborhood(
+            node, direction=direction, depth=depth, edge_types=edge_types, limit=limit
+        ),
+    ),
+    ToolSpec(
+        "list_relations",
+        "Incoming/outgoing relationships for one entity with confidence, extractor, evidence, and source locations.",
+        _obj(
+            {
+                "node": {**_STR, "description": "Node id or resolvable name"},
+                "direction": {"type": "string", "enum": ["in", "out", "both"]},
+                "edge_types": {
+                    "type": "array",
+                    "items": _STR,
+                    "description": "Optional filter; default is all dependency edges plus CONTAINS",
+                },
+                "limit": {"type": "integer", "minimum": 1, "maximum": 200},
+            },
+            ["node"],
+        ),
+        lambda t, node, direction="both", edge_types=None, limit=60: t.list_relations(
+            node, direction=direction, edge_types=edge_types, limit=limit
+        ),
     ),
     ToolSpec(
         "list_models",

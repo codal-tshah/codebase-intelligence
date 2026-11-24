@@ -28,7 +28,8 @@ from ci_core.registry import load_registry
 
 INSTRUCTIONS = """Codebase Intelligence: a static-analysis knowledge graph of the project (API endpoints, handlers,
 services, ORM models, UI components, external services, and the edges between them — including frontend→backend HTTP
-calls). Start with `project_overview` or `search_nodes`; use `build_context` before editing a symbol; then `trace_endpoint`, `get_node`, `impact_analysis`,
+calls). Start with `project_overview` or `search_nodes`; use `build_context` before editing a symbol; use `explore_neighborhood`
+or `list_relations` to walk dependencies; then `trace_endpoint`, `get_node`, `impact_analysis`,
 `find_path`, `list_models` or `list_jobs`. `suggest_optimizations` gives review leads; `generate_docs` writes
 Mermaid diagrams into the repo. Results include node ids and file:line locations; quote code with `read_source`.
 Edges carry confidence; treat < 0.7 as inferred."""
@@ -182,8 +183,41 @@ def build_server(default_project: str | None = None, *, auto_index: bool = True)
         return report
 
     @server.tool(description="Shortest dependency path between two nodes (names or ids).")
-    def find_path(source: str, target: str, project: str | None = None) -> dict:
-        return call(project, "find_path", source=source, target=target)
+    def find_path(source: str, target: str, max_hops: int = 12, project: str | None = None) -> dict:
+        return call(project, "find_path", source=source, target=target, max_hops=max_hops)
+
+    @server.tool(
+        description="Bounded dependency neighborhood around a node (1-3 hops): lifted edges with confidence and evidence."
+    )
+    def explore_neighborhood(
+        node: str,
+        direction: str = "both",
+        depth: int = 1,
+        edge_types: list[str] | None = None,
+        limit: int = 80,
+        project: str | None = None,
+    ) -> dict:
+        return call(
+            project,
+            "explore_neighborhood",
+            node=node,
+            direction=direction,
+            depth=depth,
+            edge_types=edge_types,
+            limit=limit,
+        )
+
+    @server.tool(
+        description="Incoming/outgoing relationships for one entity with confidence, extractor, evidence, and locations."
+    )
+    def list_relations(
+        node: str,
+        direction: str = "both",
+        edge_types: list[str] | None = None,
+        limit: int = 60,
+        project: str | None = None,
+    ) -> dict:
+        return call(project, "list_relations", node=node, direction=direction, edge_types=edge_types, limit=limit)
 
     @server.tool(description="Data models: tables, fields, relations, and which code reads/writes each.")
     def list_models(project: str | None = None) -> dict:

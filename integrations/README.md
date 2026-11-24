@@ -14,7 +14,7 @@ claude plugin marketplace add /absolute/path/to/codebase-intelligence
 claude plugin install codebase-intel@codebase-intelligence
 ```
 
-Inside any repository, ask "generate the codebase map" (the `codebase-map` skill), or call the MCP tools directly: `build_context` (one-call context pack before editing), `find_references`, `generate_docs`, `list_jobs`, `suggest_optimizations`, `trace_endpoint`, `list_models`.
+Inside any repository, ask "generate the codebase map" (the `codebase-map` skill), or call the MCP tools directly: `build_context` (one-call context pack before editing), `explore_neighborhood`, `list_relations`, `find_references`, `generate_docs`, `list_jobs`, `suggest_optimizations`, `trace_endpoint`, `list_models`.
 
 The plugin's MCP server runs `uv run --project $CI_HOME/backend ci mcp`. It keeps your repository as the working directory, so that repository is the default project and is indexed on first use.
 

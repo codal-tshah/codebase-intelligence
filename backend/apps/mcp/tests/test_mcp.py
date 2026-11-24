@@ -43,6 +43,8 @@ def test_mcp_lists_tools_and_answers_against_path(data_dir, fullstack_copy):
         "generate_docs",
         "build_context",
         "find_references",
+        "explore_neighborhood",
+        "list_relations",
     } <= names
 
     overview = _payload(_call(server, "project_overview", {}))  # auto-indexes the path
@@ -60,6 +62,18 @@ def test_mcp_lists_tools_and_answers_against_path(data_dir, fullstack_copy):
     detail = _payload(_call(server, "get_node", {"node": "Item"}))
     assert detail.get("evidence", {}).get("reason_code")
     assert detail.get("edges") and detail["edges"][0].get("evidence")
+
+    callers_raw = _payload(_call(server, "get_callers", {"node": "api.listItems"}))
+    callers = callers_raw if isinstance(callers_raw, list) else callers_raw.get("results", [])
+    assert callers and callers[0].get("evidence")
+
+    nh = _payload(_call(server, "explore_neighborhood", {"node": "ItemList", "depth": 2}))
+    assert nh.get("center", {}).get("name") == "ItemList" and nh.get("edges")
+
+    rels = _payload(
+        _call(server, "list_relations", {"node": "api.listItems", "direction": "out", "edge_types": ["HTTP_CALLS"]})
+    )
+    assert rels.get("relations") and rels["relations"][0].get("evidence")
 
     found = _payload(_call(server, "search_nodes", {"query": "ItemList"}))
     assert found["results"][0]["name"] == "ItemList"

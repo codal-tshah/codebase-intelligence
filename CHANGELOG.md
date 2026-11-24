@@ -2,6 +2,16 @@
 
 All notable changes. Dates are when the work landed on a branch; versions are not tagged yet.
 
+## Unreleased: CLI & MCP graph explore (2026-11-24)
+
+### Added
+- **GraphTools:** `explore_neighborhood` (wraps `neighborhood_subgraph`), `list_relations` (dependency + optional `CONTAINS` filters), `resolve_node` ambiguity hints; `find_path` accepts `max_hops`; `get_node` includes package/module context; `get_callers` / `get_callees` include `confidence` and `evidence`.
+- **CLI:** `ci node`, `ci explore neighborhood`, `ci explore relations`, `ci path`, `ci refs`, `ci source` (all support `--json`).
+- **MCP:** `explore_neighborhood`, `list_relations`; `find_path` parameter `max_hops`.
+
+### Tests
+- `packages/ai/tests/test_graph_explore.py` (API neighborhood parity, CLI JSON contracts, evidence on relations).
+
 ## Unreleased: Milestone 2.2 acceptance (2026-11-24)
 
 ### Added

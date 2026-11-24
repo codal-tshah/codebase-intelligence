@@ -94,6 +94,24 @@ Zoomed out, cards show names only so they stay readable; zoom in for full cards.
 
 ![Export menu](ui-review/after/fullstack-export-menu.png)
 
+## Terminal explore (CLI)
+
+The same graph powers the dashboard. From the repo (or with `-p PROJECT`):
+
+```bash
+ci search ItemList --json
+ci node ItemList --json                    # evidence, package/module, relations
+ci explore neighborhood ItemList --depth 2 --json
+ci explore relations ItemList --types HTTP_CALLS --direction out --json
+ci path ItemList /api/items --max-hops 12 --json
+ci refs get_item --json
+ci source web/src/api/client.ts --start 1 --end 40 --json
+```
+
+**Limits:** neighborhood depth is 1-3 (same as the API). Relation and neighborhood lists cap at 200 rows and set `truncated: true` when more exist. Relationship responses include evidence tiers; treat **medium** on HTTP as possible ambiguity when multiple backends share a path.
+
+AI agents use the same queries via `ci mcp` (`explore_neighborhood`, `list_relations`, plus existing `build_context` and `find_references`).
+
 ## 7. Stale data
 
 When files have changed since the last index, a banner offers **Re-index** (incremental) and **Impact of changes**.

@@ -70,6 +70,12 @@ ci hook install|uninstall|status          # git post-commit hook: incremental re
 ci projects | ci analyzers                # what's indexed / which analyzers are installed
 ci status [PROJECT]                       # freshness: fresh | dirty | stale
 ci search QUERY [-p PROJECT] [--types Endpoint,Model]
+ci node NAME_OR_ID [--json]               # Inspector-parity node detail
+ci explore neighborhood NAME [--direction both|in|out] [--depth 1-3] [--types HTTP_CALLS,...]
+ci explore relations NAME [--direction out] [--types CALLS,HTTP_CALLS] [--limit 60]
+ci path SOURCE TARGET [--max-hops 12]     # shortest dependency path
+ci refs SYMBOL [--limit 60]               # who references this symbol
+ci source REL_PATH [--start 1] [--end 40]  # redacted source snippet
 ci endpoints [-p PROJECT] [-f FILTER]     # routes → handler, models, UI callers
 ci trace ROUTE [-X METHOD]                # what happens when this API is called
 ci models                                 # tables, relations, who reads/writes
@@ -94,7 +100,7 @@ claude mcp add codebase-intel -- uv run --directory /path/to/codebase-intelligen
 
 Tools:
 - Project management: `list_projects`, `index_project` (local path or GitHub URL), `index_status`
-- Exploration: `project_overview`, `search_nodes`, `build_context` (node + source + callers/callees + models + trace in one call), `find_references`, `get_node`, `list_endpoints`, `trace_endpoint`, `get_callers`, `get_callees`, `find_path`, `list_models`
+- Exploration: `project_overview`, `search_nodes`, `build_context` (node + source + callers/callees + models + trace in one call), `explore_neighborhood`, `list_relations`, `find_references`, `get_node`, `list_endpoints`, `trace_endpoint`, `get_callers`, `get_callees`, `find_path`, `list_models`
 - Change analysis: `impact_analysis`, `impact_of_working_tree` (optional `base` git ref, same as CLI)
 - Jobs and review: `list_jobs`, `suggest_optimizations`, `generate_docs` (writes `docs/codebase-map/` into the repo)
 - Source access: `read_source`, `search_code`

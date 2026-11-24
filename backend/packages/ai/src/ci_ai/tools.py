@@ -9,12 +9,14 @@ from typing import Any
 from ci_core.db import GraphStore
 from ci_core.evidence import classify_edge, classify_http_call_record, classify_node
 from ci_core.insights import (
+    DEPENDENCY_EDGES,
     GraphIndex,
     build_tour,
     describe_endpoint,
     find_path,
     impact_for_request,
     list_endpoints,
+    neighborhood_subgraph,
     search_nodes,
 )
 from ci_core.models import EdgeRecord, EdgeType, NodeRecord, NodeType
@@ -25,6 +27,38 @@ from ci_security import sanitize_for_llm
 
 def _brief(n: NodeRecord) -> dict[str, Any]:
     return tool_node_brief(n)
+
+
+# Dependency edges plus CONTAINS for package/module hierarchy in relation lists.
+RELATION_EDGE_TYPES: frozenset[EdgeType] = frozenset(DEPENDENCY_EDGES) | frozenset({EdgeType.CONTAINS})
+
+
+def parse_relation_edge_types(
+    raw: str | list[str] | set[str] | None,
+) -> tuple[frozenset[EdgeType] | None, list[str]]:
+    """Parse comma-separated or list edge type names; return (allowed set, invalid names)."""
+    if raw is None:
+        return None, []
+    if isinstance(raw, str):
+        parts = [p.strip() for p in raw.split(",") if p.strip()]
+    else:
+        parts = [str(p).strip() for p in raw if str(p).strip()]
+    if not parts:
+        return None, []
+    by_value = {e.value: e for e in EdgeType}
+    by_name = {e.name: e for e in EdgeType}
+    parsed: set[EdgeType] = set()
+    invalid: list[str] = []
+    for p in parts:
+        key = p.replace("-", "_").upper()
+        et = by_name.get(key) or by_value.get(p) or by_value.get(p.upper())
+        if et is None or et not in RELATION_EDGE_TYPES:
+            invalid.append(p)
+            continue
+        parsed.add(et)
+    if invalid:
+        return None, invalid
+    return frozenset(parsed), []
 
 
 class GraphTools:
@@ -55,16 +89,67 @@ class GraphTools:
 
     def resolve(self, query: str) -> NodeRecord | None:
         """A node id, an exact file path, or the best fuzzy match for a name."""
+        node, _ambiguous = self.resolve_node(query)
+        return node
+
+    def resolve_node(self, query: str) -> tuple[NodeRecord | None, list[dict[str, Any]]]:
+        """Resolve query to a node; second value is non-empty when multiple close matches exist."""
         q = (query or "").strip()
         if not q:
-            return None
+            return None, []
         if q in self.index.nodes:
-            return self.index.nodes[q]
+            return self.index.nodes[q], []
         for n in self.index.nodes.values():
             if n.source_path == q and n.node_type in (NodeType.MODULE, NodeType.MIGRATION):
-                return n
-        hits = search_nodes(self.index.nodes.values(), q, limit=1)
-        return hits[0][0] if hits else None
+                return n, []
+        hits = search_nodes(self.index.nodes.values(), q, limit=5)
+        if not hits:
+            return None, []
+        if len(hits) == 1:
+            return hits[0][0], []
+        top, second = hits[0][1], hits[1][1]
+        if top >= 0.95 or top - second >= 0.12:
+            return hits[0][0], []
+        cands = [{**_brief(n), "score": score} for n, score in hits[:5]]
+        return None, cands
+
+    def _containment_context(self, node_id: str) -> dict[str, Any]:
+        module_brief: dict[str, Any] | None = None
+        package_brief: dict[str, Any] | None = None
+        parent_id = self.index.contains_parent.get(node_id)
+        guard = 0
+        while parent_id and guard < 64:
+            guard += 1
+            parent = self.index.nodes.get(parent_id)
+            if parent is None:
+                break
+            if parent.node_type == NodeType.MODULE and module_brief is None:
+                module_brief = _brief(parent)
+            if parent.node_type == NodeType.PACKAGE and package_brief is None:
+                package_brief = _brief(parent)
+            parent_id = self.index.contains_parent.get(parent_id)
+        return {"module": module_brief, "package": package_brief}
+
+    def _relation_item(self, edge: EdgeRecord, focus_id: str) -> dict[str, Any]:
+        other_id = edge.source_id if edge.target_id == focus_id else edge.target_id
+        other = self.index.nodes.get(other_id)
+        if other is None:
+            return {}
+        direction = "in" if edge.target_id == focus_id else "out"
+        item: dict[str, Any] = {
+            "relation": edge.edge_type.value,
+            "direction": direction,
+            "other": _brief(other),
+            "confidence": edge.confidence,
+            "extractor": edge.extractor,
+            "source_path": edge.source_path,
+            "line": edge.properties.get("line") or edge.start_line or other.start_line,
+            "evidence": classify_edge(edge),
+        }
+        if edge.edge_type == EdgeType.HTTP_CALLS:
+            item["method"] = edge.properties.get("method")
+            item["url"] = edge.properties.get("url") or edge.properties.get("resolved_url")
+        return item
 
     def find_symbol(self, name: str, limit: int = 12, types: set[str] | None = None) -> list[dict]:
         hits = search_nodes(self.index.nodes.values(), name, limit=limit, types=types)
@@ -88,6 +173,7 @@ class GraphTools:
                 http_calls.append(call)
         return {
             **_brief(node),
+            **self._containment_context(node_id),
             "lines": [node.start_line, node.end_line],
             "complexity": node.properties.get("complexity"),
             "tags": node.properties.get("tags", []),
@@ -263,13 +349,151 @@ class GraphTools:
             context["job"] = node.properties["job"]
         return context
 
+    def list_relations(
+        self,
+        query: str,
+        *,
+        direction: str = "both",
+        edge_types: str | list[str] | set[str] | None = None,
+        limit: int = 60,
+    ) -> dict[str, Any]:
+        """Incoming/outgoing graph relations with evidence (optional edge-type filter)."""
+        limit = max(1, min(200, limit))
+        direction = (direction or "both").lower()
+        if direction not in {"in", "out", "both"}:
+            return {"error": "direction must be in, out, or both"}
+        allowed, invalid = parse_relation_edge_types(edge_types)
+        if invalid:
+            return {"error": "invalid edge types", "invalid_types": invalid}
+        node, ambiguous = self.resolve_node(query)
+        if ambiguous:
+            return {"error": f"ambiguous match for {query!r}", "candidates": ambiguous}
+        if node is None:
+            return {"error": f"no node matches {query!r}"}
+
+        type_filter = allowed or RELATION_EDGE_TYPES
+        collected: list[EdgeRecord] = []
+        if direction in ("in", "both"):
+            for e in self.index.incoming.get(node.id, []):
+                if e.edge_type in type_filter:
+                    collected.append(e)
+        if direction in ("out", "both"):
+            for e in self.index.outgoing.get(node.id, []):
+                if e.edge_type in type_filter:
+                    collected.append(e)
+
+        collected.sort(
+            key=lambda e: (
+                e.edge_type.value,
+                self.index.nodes[e.source_id if e.target_id == node.id else e.target_id].name,
+                e.source_path or "",
+                e.start_line or 0,
+            )
+        )
+        total = len(collected)
+        truncated = total > limit
+        relations = [r for e in collected[:limit] if (r := self._relation_item(e, node.id))]
+        return {
+            "center": {**_brief(node), "evidence": classify_node(node), "confidence": node.confidence},
+            "direction": direction,
+            "edge_types": sorted(t.value for t in type_filter) if allowed else None,
+            "relations": relations,
+            "count": total,
+            "truncated": truncated,
+        }
+
+    def explore_neighborhood(
+        self,
+        query: str,
+        *,
+        direction: str = "both",
+        depth: int = 1,
+        edge_types: str | list[str] | set[str] | None = None,
+        limit: int = 80,
+    ) -> dict[str, Any]:
+        """Bounded dependency neighborhood (same lifting as the API explore neighborhood)."""
+        limit = max(1, min(200, limit))
+        depth = max(1, min(3, depth))
+        direction = (direction or "both").lower()
+        if direction not in {"in", "out", "both"}:
+            return {"error": "direction must be in, out, or both"}
+        allowed, invalid = parse_relation_edge_types(edge_types)
+        if invalid:
+            return {"error": "invalid edge types", "invalid_types": invalid}
+
+        node, ambiguous = self.resolve_node(query)
+        if ambiguous:
+            return {"error": f"ambiguous match for {query!r}", "candidates": ambiguous}
+        if node is None:
+            return {"error": f"no node matches {query!r}"}
+
+        nh = neighborhood_subgraph(self.index, node.id, direction=direction, depth=depth)
+        if nh.get("error"):
+            return nh
+
+        type_filter: set[str] | None = None
+        if allowed is not None:
+            type_filter = {t.value for t in allowed}
+
+        edges = nh.get("edges", [])
+        if type_filter is not None:
+            edges = [e for e in edges if e.get("edge_type") in type_filter]
+        total_edges = len(edges)
+        truncated = total_edges > limit
+        edges = edges[:limit]
+
+        nodes_out = []
+        for nid in nh.get("reachable_ids", [])[: min(len(nh.get("reachable_ids", [])), 120)]:
+            n = self.index.nodes.get(nid)
+            if n is not None:
+                nodes_out.append(_brief(n))
+
+        center = nh.get("center") or {}
+        center = {
+            **center,
+            **self._containment_context(node.id),
+            "evidence": classify_node(node),
+            "confidence": node.confidence,
+        }
+        return {
+            "center": center,
+            "direction": nh.get("direction"),
+            "depth": nh.get("depth"),
+            "reachable_count": nh.get("reachable_count"),
+            "nodes": nodes_out,
+            "edges": edges,
+            "neighbors_in": nh.get("neighbors_in", []),
+            "neighbors_out": nh.get("neighbors_out", []),
+            "edge_count": total_edges,
+            "truncated": truncated,
+        }
+
     def _neighbours(self, node_id: str, edge_type: EdgeType, *, incoming: bool) -> list[dict]:
-        edges = self.index.incoming.get(node_id, []) if incoming else self.index.outgoing.get(node_id, [])
-        out = []
-        for e in edges:
-            if e.edge_type == edge_type:
-                other = self.index.nodes[e.source_id if incoming else e.target_id]
-                out.append({"id": other.id, "name": other.name, "path": other.source_path})
+        nid = node_id
+        if nid not in self.index.nodes:
+            resolved = self.resolve(node_id)
+            if resolved is None:
+                return []
+            nid = resolved.id
+        direction = "in" if incoming else "out"
+        payload = self.list_relations(nid, direction=direction, edge_types={edge_type.value}, limit=80)
+        if payload.get("error"):
+            return []
+        out: list[dict] = []
+        for rel in payload.get("relations", []):
+            other = rel.get("other") or {}
+            out.append(
+                {
+                    "id": other.get("id"),
+                    "name": other.get("name"),
+                    "path": other.get("path"),
+                    "line": rel.get("line") or other.get("line"),
+                    "relation": rel.get("relation"),
+                    "confidence": rel.get("confidence"),
+                    "extractor": rel.get("extractor"),
+                    "evidence": rel.get("evidence"),
+                }
+            )
         return out
 
     def get_callers(self, node_id: str) -> list[dict]:
@@ -442,13 +666,28 @@ class GraphTools:
                     )
         return models
 
-    def find_path(self, source_query: str, target_query: str) -> dict:
-        a, b = self.resolve(source_query), self.resolve(target_query)
+    def find_path(self, source_query: str, target_query: str, *, max_hops: int = 12) -> dict:
+        max_hops = max(1, min(30, max_hops))
+        a, amb_a = self.resolve_node(source_query)
+        b, amb_b = self.resolve_node(target_query)
+        if amb_a:
+            return {"found": False, "reason": "ambiguous source", "candidates": amb_a}
+        if amb_b:
+            return {"found": False, "reason": "ambiguous target", "candidates": amb_b}
         if a is None or b is None:
             return {"found": False, "reason": "could not resolve one of the endpoints"}
-        result = find_path(self.index, a.id, b.id)
+        result = find_path(self.index, a.id, b.id, max_hops=max_hops)
+        result["source"] = _brief(a)
+        result["target"] = _brief(b)
+        result["max_hops"] = max_hops
         result["steps"] = [
-            {"id": nid, "name": self.index.nodes[nid].name, "path": self.index.nodes[nid].source_path}
+            {
+                "id": nid,
+                "name": self.index.nodes[nid].name,
+                "type": self.index.nodes[nid].node_type.value,
+                "path": self.index.nodes[nid].source_path,
+                "line": self.index.nodes[nid].start_line,
+            }
             for nid in result.get("node_ids", [])
         ]
         return result

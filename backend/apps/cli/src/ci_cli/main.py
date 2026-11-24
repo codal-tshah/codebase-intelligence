@@ -44,6 +44,19 @@ def _tools(project: str | None):
     return GraphTools(_require(project).id)
 
 
+def _resolve_node(tools, query: str):
+    node, ambiguous = tools.resolve_node(query)
+    if ambiguous:
+        typer.echo(f"Ambiguous name {query!r}; be more specific or pass a node id.", err=True)
+        for c in ambiguous:
+            typer.echo(f"  {c['type']:<14} {c['name']:<36} score={c['score']}", err=True)
+        raise typer.Exit(code=1)
+    if node is None:
+        typer.echo(f"No node matches {query!r}.", err=True)
+        raise typer.Exit(code=1)
+    return node
+
+
 # ------------------------------------------------------------------------ index
 
 
@@ -186,6 +199,162 @@ def status(
 
 
 # ------------------------------------------------------------------------ query
+
+
+explore_app = typer.Typer(help="Graph neighborhood and typed relationships.", no_args_is_help=True)
+app.add_typer(explore_app, name="explore")
+
+
+@app.command()
+def node(
+    query: str,
+    project: str | None = ProjectArg,
+    as_json: bool = JsonOpt,
+) -> None:
+    """Node details: location, evidence, package/module, and relations."""
+    tools = _tools(project)
+    detail = tools.get_node(query)
+    if detail is None:
+        _resolve_node(tools, query)  # raises with helpful message
+        return
+    if as_json:
+        return _emit(detail)
+    typer.echo(f"{detail['type']:<14} {detail['name']}  ({detail.get('path') or '-'}:{detail.get('line') or '-'})")
+    if detail.get("package"):
+        typer.echo(f"  package {detail['package']['name']}")
+    if detail.get("module"):
+        typer.echo(f"  module  {detail['module']['name']}")
+    ev = detail.get("evidence") or {}
+    if ev:
+        typer.echo(f"  evidence [{ev.get('tier')}] {ev.get('reason_code')}")
+    for e in detail.get("edges", [])[:25]:
+        typer.echo(
+            f"  {e['type']:<14} -> {e['other']:<32} conf={e.get('confidence')}  {e.get('source_path') or ''}:{e.get('start_line') or ''}"
+        )
+
+
+@explore_app.command("neighborhood")
+def explore_neighborhood(
+    query: str,
+    project: str | None = ProjectArg,
+    direction: str = typer.Option("both", help="in | out | both"),
+    depth: int = typer.Option(1, min=1, max=3),
+    types: str | None = typer.Option(None, help="Comma-separated edge types to keep"),
+    limit: int = typer.Option(80, min=1, max=200),
+    as_json: bool = JsonOpt,
+) -> None:
+    """Dependency neighborhood around a symbol (same lifting as the dashboard)."""
+    payload = _tools(project).explore_neighborhood(
+        query, direction=direction, depth=depth, edge_types=types, limit=limit
+    )
+    if payload.get("error"):
+        if as_json:
+            return _emit(payload)
+        typer.echo(payload["error"], err=True)
+        raise typer.Exit(code=1)
+    if as_json:
+        return _emit(payload)
+    center = payload["center"]
+    typer.echo(f"{center['name']}  reachable={payload.get('reachable_count')} edges={payload.get('edge_count')}")
+    if payload.get("truncated"):
+        typer.echo("  (edge list truncated)")
+    for e in payload.get("edges", [])[:40]:
+        typer.echo(
+            f"  {e.get('edge_type'):<14} {e.get('source')[:8]}… → {e.get('target')[:8]}…  conf={e.get('confidence')}"
+        )
+
+
+@explore_app.command("relations")
+def explore_relations(
+    query: str,
+    project: str | None = ProjectArg,
+    direction: str = typer.Option("both", help="in | out | both"),
+    types: str | None = typer.Option(None, "--types", "-t", help="Comma-separated edge types"),
+    limit: int = typer.Option(60, min=1, max=200),
+    as_json: bool = JsonOpt,
+) -> None:
+    """Typed incoming/outgoing relationships for a symbol."""
+    payload = _tools(project).list_relations(query, direction=direction, edge_types=types, limit=limit)
+    if payload.get("error"):
+        if as_json:
+            return _emit(payload)
+        typer.echo(payload["error"], err=True)
+        raise typer.Exit(code=1)
+    if as_json:
+        return _emit(payload)
+    center = payload["center"]
+    typer.echo(f"{center['name']}  relations={payload.get('count')}")
+    if payload.get("truncated"):
+        typer.echo("  (truncated)")
+    for r in payload.get("relations", [])[:40]:
+        other = r.get("other") or {}
+        typer.echo(
+            f"  {r['direction']:<4} {r['relation']:<14} {other.get('name')}  conf={r.get('confidence')}  {r.get('source_path') or other.get('path') or ''}:{r.get('line') or ''}"
+        )
+
+
+@app.command()
+def path(
+    source: str,
+    target: str,
+    project: str | None = ProjectArg,
+    max_hops: int = typer.Option(12, min=1, max=30),
+    as_json: bool = JsonOpt,
+) -> None:
+    """Shortest dependency path between two symbols or endpoints."""
+    result = _tools(project).find_path(source, target, max_hops=max_hops)
+    if as_json:
+        return _emit(result)
+    if not result.get("found"):
+        typer.echo(result.get("reason") or "no path", err=True)
+        raise typer.Exit(code=1)
+    for step in result.get("steps", []):
+        typer.echo(
+            f"  {step.get('type', ''):<14} {step['name']}  ({step.get('path') or '-'}:{step.get('line') or '-'})"
+        )
+    for edge in result.get("edges", []):
+        ev = edge.get("evidence") or {}
+        typer.echo(f"    via {edge.get('edge_type')} conf={edge.get('confidence')} [{ev.get('tier', '-')}]")
+
+
+@app.command()
+def refs(
+    query: str,
+    project: str | None = ProjectArg,
+    limit: int = typer.Option(60, min=1, max=200),
+    as_json: bool = JsonOpt,
+) -> None:
+    """Everything that refers to a symbol (calls, imports, HTTP, models, …)."""
+    payload = _tools(project).find_references(query, limit=limit)
+    if payload.get("error"):
+        if as_json:
+            return _emit(payload)
+        typer.echo(payload["error"], err=True)
+        raise typer.Exit(code=1)
+    if as_json:
+        return _emit(payload)
+    typer.echo(f"References to {payload['target']['name']}  count={payload['count']}")
+    for r in payload.get("references", [])[:40]:
+        typer.echo(f"  {r['relation']:<14} {r['name']}  {r.get('path') or ''}:{r.get('line') or ''}")
+
+
+@app.command()
+def source(
+    rel_path: str,
+    project: str | None = ProjectArg,
+    start: int = typer.Option(1, min=1),
+    end: int | None = typer.Option(None, min=1),
+    as_json: bool = JsonOpt,
+) -> None:
+    """Read lines from an indexed source file (secrets redacted)."""
+    payload = _tools(project).read_source_snippet(rel_path, start, end)
+    if as_json:
+        return _emit(payload)
+    if payload.get("error"):
+        typer.echo(payload["error"], err=True)
+        raise typer.Exit(code=1)
+    typer.echo(f"{payload['path']}:{payload['start']}-{payload['end']}")
+    typer.echo(payload.get("content") or "")
 
 
 @app.command()
