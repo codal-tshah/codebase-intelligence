@@ -1,0 +1,7 @@
+version: 1
+repo: full-stack-fastapi-template
+reviewer: proposed
+reviewer_status: not_reviewed
+notes: Author must_find assertions from source at matrix commit before enable.
+
+assertions: []

@@ -1,0 +1,13 @@
+version: 1
+repo: next_pages_router
+reviewer: ported_from_pytest
+
+assertions:
+  - id: npr-pages-index
+    kind: node_exists
+    classification: must_find
+    reviewer_status: ported_from_pytest
+    spec:
+      entity:
+        path: pages/index.tsx
+        type: Module

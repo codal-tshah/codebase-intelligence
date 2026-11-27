@@ -1,0 +1,7 @@
+version: 1
+repo: pallets-flask
+reviewer: proposed
+reviewer_status: not_reviewed
+notes: Populate from pinned commit source before enabling smoke runs.
+
+assertions: []

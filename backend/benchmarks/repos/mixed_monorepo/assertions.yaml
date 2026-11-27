@@ -1,0 +1,56 @@
+version: 1
+repo: mixed_monorepo
+reviewer: ported_from_pytest
+source_justification: backend/packages/core/tests/test_m2_http_acceptance.py
+
+assertions:
+  - id: mixed-http-load-items
+    kind: edge_exists
+    classification: must_find
+    reviewer_status: ported_from_pytest
+    spec:
+      source:
+        name: loadItems
+        type: Function
+        path: apps/next-app/app/page.tsx
+        line: 3
+      target:
+        type: Endpoint
+        name: "/items"
+      edge:
+        type: HTTP_CALLS
+        direction: out
+      evidence:
+        tier: high
+        reason_code: http_literal_route_match
+      source_justification:
+        file: apps/next-app/app/page.tsx
+        line: 4
+
+  - id: mixed-cross-package-import
+    kind: edge_exists
+    classification: must_find
+    reviewer_status: ported_from_pytest
+    spec:
+      source:
+        path: apps/next-app/app/page.tsx
+        type: Module
+      target:
+        path: packages/ui-shared/button.tsx
+        type: Module
+      edge:
+        type: IMPORTS
+        direction: out
+      source_justification:
+        file: apps/next-app/app/page.tsx
+
+  - id: mixed-package-ui-shared
+    kind: node_exists
+    classification: must_find
+    reviewer_status: ported_from_pytest
+    spec:
+      entity:
+        type: Package
+        name: ui-shared
+      source_justification:
+        file: packages/ui-shared/package.json

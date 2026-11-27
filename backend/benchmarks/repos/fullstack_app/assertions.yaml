@@ -1,0 +1,93 @@
+version: 1
+repo: fullstack_app
+reviewer: ported_from_pytest
+source_justification: backend/packages/indexer/tests/test_multi_analyzer.py
+
+assertions:
+  - id: fs-endpoint-list-items
+    kind: node_exists
+    classification: must_find
+    reviewer_status: ported_from_pytest
+    spec:
+      entity:
+        type: Endpoint
+        name: "/api/items"
+        methods: [GET]
+        source_justification:
+          file: api/app/routers/items.py
+          note: GET list_items route registered under /api/items
+
+  - id: fs-http-list-items
+    kind: edge_exists
+    classification: must_find
+    reviewer_status: ported_from_pytest
+    spec:
+      source:
+        qualified_name: web/src/api/client.ts:api.listItems
+      target:
+        type: Endpoint
+        name: "/api/items"
+        methods: [GET]
+      edge:
+        type: HTTP_CALLS
+        direction: out
+      evidence:
+        tier: high
+        reason_code: http_literal_route_match
+      source_justification:
+        file: web/src/api/client.ts
+        line: 9
+
+  - id: fs-http-get-item
+    kind: edge_exists
+    classification: must_find
+    reviewer_status: ported_from_pytest
+    spec:
+      source:
+        resolve: api.getItem
+      target:
+        type: Endpoint
+        name: "/api/items/{item_id}"
+      edge:
+        type: HTTP_CALLS
+        direction: out
+      evidence:
+        tier: high
+        reason_code: http_literal_route_match
+      source_justification:
+        file: web/src/api/client.ts
+        line: 10
+
+  - id: fs-reads-model-list-items
+    kind: edge_exists
+    classification: must_find
+    reviewer_status: ported_from_pytest
+    spec:
+      source:
+        name: list_items
+        type: Function
+      target:
+        name: Item
+        type: Model
+      edge:
+        type: READS_MODEL
+        direction: out
+      source_justification:
+        file: api/app/routers/items.py
+
+  - id: fs-fk-order-item
+    kind: edge_exists
+    classification: must_find
+    reviewer_status: ported_from_pytest
+    spec:
+      source:
+        name: Order
+        type: Model
+      target:
+        name: Item
+        type: Model
+      edge:
+        type: FK_TO
+        direction: out
+      source_justification:
+        file: api/app/db.py

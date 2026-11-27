@@ -1,0 +1,7 @@
+version: 1
+repo: create-t3-turbo
+reviewer: proposed
+reviewer_status: not_reviewed
+notes: Static tRPC may be unsupported; mark optional/unsupported per assertion.
+
+assertions: []

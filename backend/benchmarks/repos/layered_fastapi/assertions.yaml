@@ -1,0 +1,32 @@
+version: 1
+repo: layered_fastapi
+reviewer: ported_from_pytest
+
+assertions:
+  - id: lf-list-widgets-endpoint
+    kind: node_exists
+    classification: must_find
+    reviewer_status: ported_from_pytest
+    spec:
+      entity:
+        type: Endpoint
+        name: "/v1/widgets"
+        methods: [GET]
+      source_justification:
+        file: app/routers/v1/widgets.py
+
+  - id: lf-route-to-service
+    kind: edge_exists
+    classification: optional
+    reviewer_status: ported_from_pytest
+    spec:
+      source:
+        type: Endpoint
+        name: "/v1/widgets"
+        methods: [GET]
+      target:
+        name: WidgetService
+        type: Class
+      edge:
+        type: ROUTES_TO
+        direction: out

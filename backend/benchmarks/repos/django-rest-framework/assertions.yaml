@@ -1,0 +1,7 @@
+version: 1
+repo: django-rest-framework
+reviewer: proposed
+reviewer_status: not_reviewed
+notes: Large repo; start with a small viewset/serializer slice at pinned commit.
+
+assertions: []

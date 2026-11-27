@@ -53,6 +53,7 @@ ci-mcp = { workspace = true }
 [tool.pytest.ini_options]
 testpaths = ["packages", "apps"]
 addopts = "-q"
+markers = ["network: live HTTP checks (optional)"]
 
 # --- Ruff: lint + format (replaces isort; line length owned by the formatter) ---
 [tool.ruff]
@@ -88,8 +89,13 @@ ignore = [
 [tool.ruff.lint.per-file-ignores]
 "**/tests/**" = ["S101", "PLR2004", "ARG", "S603", "S607", "S105", "S106", "S108"]
 "**/test_*.py" = ["S101", "PLR2004", "ARG", "S603", "S607", "S105", "S106", "S108"]
+"packages/core/tests/test_benchmark_harness.py" = ["E402", "I001"]
+"packages/core/tests/test_license_verify.py" = ["E402", "I001", "C408"]
+"packages/core/tests/test_harness_m412.py" = ["E402", "I001"]
+"packages/core/tests/test_harness_m421.py" = ["E402", "I001"]
+"benchmarks/harness/license_verify.py" = ["S310"]
 "scripts/**" = ["T20", "S311"]
-"benchmarks/**" = ["T201"]
+"benchmarks/**" = ["T201", "E402", "S603", "S607", "S311"]
 "packages/parsers/src/ci_parsers/files.py" = ["S603", "S607"]
 "apps/cli/src/ci_cli/main.py" = ["S603", "S607"]
 "packages/ai/src/ci_ai/tools.py" = ["S603", "S607"]

@@ -1,0 +1,73 @@
+version: 1
+repo: duplicate_routes_monorepo
+reviewer: ported_from_pytest
+
+assertions:
+  - id: dup-shop-local-match
+    kind: edge_exists
+    classification: must_find
+    reviewer_status: ported_from_pytest
+    spec:
+      source:
+        path: apps/shop/web/page.tsx
+        name: ShopPage
+        type: Component
+      target:
+        type: Endpoint
+        name: "/orders"
+        methods: [GET]
+        path: apps/shop/api/app/main.py
+      edge:
+        type: HTTP_CALLS
+        direction: out
+      evidence:
+        tier: high
+        reason_code: http_literal_route_match
+      source_justification:
+        file: apps/shop/web/page.tsx
+
+  - id: dup-gateway-ambiguous
+    kind: edge_exists
+    classification: must_find
+    reviewer_status: ported_from_pytest
+    spec:
+      source:
+        name: relay
+        type: Function
+        path: apps/shared/gateway.ts
+      target:
+        type: Endpoint
+        name: "/orders"
+        any: true
+      target_any: true
+      edge:
+        type: HTTP_CALLS
+        direction: out
+      evidence:
+        tier: medium
+        reason_code: http_ambiguous_route_match
+      source_justification:
+        file: apps/shared/gateway.ts
+        line: 2
+
+  - id: dup-shop-not-billing-route
+    kind: negative
+    classification: must_not_find
+    reviewer_status: ported_from_pytest
+    spec:
+      kind: edge_exists
+      source:
+        path: apps/shop/web/page.tsx
+        name: ShopPage
+        type: Component
+      target:
+        type: Endpoint
+        name: "/orders"
+        methods: [GET]
+        path: apps/billing/api/app/main.py
+      edge:
+        type: HTTP_CALLS
+        direction: out
+      source_justification:
+        file: apps/shop/web/page.tsx
+        note: Shop page should not link to billing service route

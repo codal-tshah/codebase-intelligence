@@ -1,0 +1,13 @@
+version: 1
+repo: workspace_pnpm
+reviewer: ported_from_pytest
+
+assertions:
+  - id: wspnpm-package-core
+    kind: node_exists
+    classification: must_find
+    reviewer_status: ported_from_pytest
+    spec:
+      entity:
+        type: Package
+        name: core

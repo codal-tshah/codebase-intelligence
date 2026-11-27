@@ -1,0 +1,31 @@
+version: 1
+repo: workspace_npm
+reviewer: ported_from_pytest
+
+assertions:
+  - id: wsnpm-cross-package-import
+    kind: edge_exists
+    classification: must_find
+    reviewer_status: ported_from_pytest
+    spec:
+      source:
+        path: apps/web/src/main.ts
+        type: Module
+      target:
+        path: packages/shared/src/index.ts
+        type: Module
+      edge:
+        type: IMPORTS
+        direction: out
+      source_justification:
+        file: apps/web/src/main.ts
+        line: 1
+
+  - id: wsnpm-package-shared
+    kind: node_exists
+    classification: must_find
+    reviewer_status: ported_from_pytest
+    spec:
+      entity:
+        type: Package
+        name: shared
