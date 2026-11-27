@@ -156,7 +156,7 @@ repos:
   # --- Initial external validation batch (pin verified via git ls-remote HEAD at plan time) ---
   - slug: healthchecks
     kind: external
-    enabled: false
+    enabled: true
     tier: initial
     url: https://github.com/healthchecks/healthchecks
     commit: c1039ad23395162c5e2f17d324d8ccdaa60a1d14  # pragma: allowlist secret
@@ -166,7 +166,12 @@ repos:
     categories: [django_app, cron]
     size_class: medium
     assertions: repos/healthchecks/assertions.yaml
-    notes: Enable after source-grounded assertions are human_reviewed.
+    notes: >-
+      Enabled 2026-11-27 after human review (reviewer codal-tshah) of 11 source-grounded
+      assertions. First reviewed external calibration run 2026-11-27T124237Z: 11/11 required
+      passed. One optional assertion (hc-check-no-direct-fk-user) stays unsupported. Narrow
+      calibration of one Django app; not evidence of general Django accuracy or of nested
+      include() route coverage.
 
   - slug: full-stack-fastapi-template
     kind: external
