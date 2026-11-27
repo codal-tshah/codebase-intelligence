@@ -41,6 +41,7 @@ Local-first and read-only on sources; API errors use `{"detail", "request_id"}`;
 - Add a line to `CHANGELOG.md` for user-visible changes, and to `docs/DECISIONS.md` for new dependencies or architectural decisions (one line of justification).
 - If a doc and the code disagree, the code wins: fix the doc, and mention it.
 - Do not create new top-level docs when an existing file owns the topic.
+- **Canonical map (paths and purposes):** [docs/documentation-map.md](docs/documentation-map.md).
 
 ### Change-to-doc map
 
@@ -53,6 +54,7 @@ Local-first and read-only on sources; API errors use `{"detail", "request_id"}`;
 | Views, Explore levels, graph algorithms, suggestions | `docs/ai/architecture-map.md`, `docs/ai/frontend-guide.md` if the UI changes, `docs/graph-architecture-research.md` status |
 | Frontend components, state, hash params, shortcuts | `docs/ai/frontend-guide.md`, `docs/user-guide.md`, `docs/DESIGN.md` for visual rules |
 | Env vars or settings (`ci_core/settings.py`), data dir layout | `README.md`/`docs/onboarding.md` env table, `docs/ai/runbook.md`, `.env.example` |
+| Benchmark harness, matrix, assertions YAML, benchmark CLIs | `docs/ai/testing-and-quality.md`, `docs/GAPS.md`, `docs/documentation-map.md`, `CHANGELOG.md` if operator-visible |
 | Dependencies, lint/type/test/CI config, pre-commit | `CONTRIBUTING.md`, `docs/ai/testing-and-quality.md`, `docs/DECISIONS.md` |
 | Security, redaction, token or clone handling | `docs/SECURITY.md`, `docs/private-repos.md`, `.cursor/rules/40-security-privacy.mdc` |
 | Bug fix with a non-obvious cause | `CHANGELOG.md`; add the pitfall to `CLAUDE.md`/`AGENTS.md` only if agents could repeat it |
@@ -61,4 +63,5 @@ Local-first and read-only on sources; API errors use `{"detail", "request_id"}`;
 ## Depth
 
 - [CLAUDE.md](CLAUDE.md) — Claude Code entry (same protocol; Claude-specific notes).
+- [docs/documentation-map.md](docs/documentation-map.md) — which doc to edit per change type.
 - [docs/ai/README.md](docs/ai/README.md) — index, doc freshness, playbooks.

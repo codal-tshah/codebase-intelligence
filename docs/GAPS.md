@@ -80,6 +80,7 @@ Remaining backlog:
 - **P0:** none known.
 - **P1:**
   - ~~Next.js / monorepo fixture coverage~~ **Done** (2026-11-24): workspace manifest parsing + App/Pages Next extraction with benchmarks; Turborepo/Nx task graphs and inline server actions remain partial.
+  - ~~Reproducible OSS benchmark harness~~ **Partial** (2026-11-27): M4.1 fixture calibration; M4.2.1 external execution; **first human-reviewed external calibration** on **healthchecks** at pin `c1039ad23395162c5e2f17d324d8ccdaa60a1d14` — **11/11** required assertions passed (`reports/benchmark-runs/2026-11-27T124237Z/report.md`); optional `hc-check-no-direct-fk-user` unsupported. **Not** a whole-matrix or general Django accuracy claim: one repo only; five other externals stay disabled; nested Django `include()` routing remains an adapter gap; negative ping-route assertion is a narrow regression guard only. Next external repo: enable only after choosing which framework or adapter gap to validate next. Doc index: [documentation-map.md](documentation-map.md).
   - ~~Honour `.gitignore` during discovery~~ **Done** (2026-11-23): root `.gitignore` via `pathspec`; `.ciignore` and project patterns unchanged).
   - Cross-group edges in Explore are curves; only sibling edges get ELK orthogonal routes.
   - FK resolution is about 91% on the reference repo (`ForeignKey(Model.id)` and non-literal targets are missed).

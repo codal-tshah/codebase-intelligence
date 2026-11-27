@@ -64,6 +64,19 @@ Details: [parsing-and-graphs.md](../research_notes/Code%20intelligence%20market%
 |------|---------|------------|---------------------|
 | Edge provenance labels in UI/MCP | Agents stop treating guesses as facts | M | **Done** 2026-11-24 — shared `evidence` tier + HTTP `match_variant`; re-index for full linker metadata on old graphs |
 | Fixtures for partial claims | README matches reality | M | **Done** (2026-11-24): five fixtures under `benchmarks/fixtures/`; extend with real OSS clones over time |
+| Benchmark harness (M4) | Measure graph correctness, not index-only smoke | M | **Partial** (2026-11-27): fixture calibration (M4.1); first **human-reviewed external** pass on **healthchecks** only — 11/11 required at pin `c1039ad23395162c5e2f17d324d8ccdaa60a1d14`, report `reports/benchmark-runs/2026-11-27T124237Z/report.md`. Five other externals remain disabled; not a whole-matrix validation. See [documentation-map.md](documentation-map.md#benchmark-harness-where-it-is-documented). |
+
+**M4.2 external milestones**
+
+| Step | Status |
+| --- | --- |
+| M4.2.0 Readiness audit | **Done** |
+| M4.2.1 External execution (`--external`, checkout, `human_reviewed` policy) | **Done** |
+| M4.2.2 Healthchecks reviewed + first external assertion calibration (11/11 required) | **Done** (2026-11-27) |
+| M4.2.3 Document first reviewed external benchmark | **Done** (2026-11-27, docs only) |
+| M4.2.3.1 Documentation consistency (`documentation-map.md`, handoff) | **Done** (2026-11-27, docs only) |
+
+**Sensible next step:** pick a **second** external repository only after deciding which adapter or framework coverage should be validated next (for example FastAPI full-stack, Next commerce, or Starlette). Do not enable another matrix entry by default.
 
 ### P1 — reliability (some done this pass)
 

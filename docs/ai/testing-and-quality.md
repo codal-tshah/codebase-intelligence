@@ -1,6 +1,6 @@
 # Testing and quality
 
-*Last verified against code: `CONTRIBUTING.md`, `.github/workflows/ci.yml`, `.pre-commit-config.yaml`, `backend/pyproject.toml`, `frontend/package.json`.*
+*Last verified against code: `CONTRIBUTING.md`, `.github/workflows/ci.yml`, `.pre-commit-config.yaml`, `backend/pyproject.toml`, `backend/benchmarks/`, `reports/benchmark-runs/2026-11-27T124237Z/`, `frontend/package.json` (2026-11-27).*
 
 ## Local gates (match CONTRIBUTING)
 
@@ -46,6 +46,40 @@ Under `backend/benchmarks/fixtures/` — do not edit in doc-only tasks. Regressi
 
 - `backend/benchmarks/score_benchmark.py --fixture benchmarks/fixtures/synthetic_django`
 - `backend/scripts/benchmark_graph.py` — graph timing on indexed DB (read-only)
+
+**Three harness modes (do not conflate):**
+
+| Mode | What it proves | Typical command |
+| --- | --- | --- |
+| **Fixture calibration** | In-repo fixtures under `benchmarks/fixtures/` match reviewed YAML at known pins | `benchmark_assert.py --all-fixtures --index`; fixture section of `benchmark_run.py --sample` |
+| **External smoke indexing** | Pinned checkout indexes without error; assertions **not** scored when document is not `human_reviewed` | `benchmark_run.py --external` with `overall_status: smoke_only` |
+| **Human-reviewed external assertion calibration** | Indexed graph satisfies required assertions for one enabled external repo whose `assertions.yaml` is `human_reviewed` | `benchmark_run.py --external` with assertions **passed** on that repo |
+
+**M4.1 harness (fixtures + matrix):**
+
+- `backend/benchmarks/repos/matrix.yaml` — nine calibration fixtures, smoke baselines, and six external candidates (40-char SHAs). As of M4.2.3, **`healthchecks` is the only enabled external**; the other five externals remain disabled until their assertions are reviewed and deliberately enabled.
+- `backend/benchmarks/repos/*/assertions.yaml` (one file per slug) — ground-truth (`node_exists`, `edge_exists`, `evidence`, `negative`). Document-level `reviewer_status: human_reviewed` is required before assertions run on `--external` (see `harness/assertion_policy.py`). Optional **unsupported** assertions are excluded from the required denominator (`must_find` + `must_not_find` only).
+- **First human-reviewed external pass (M4.2.2, documented M4.2.3):** [healthchecks/healthchecks](https://github.com/healthchecks/healthchecks) at pin `c1039ad23395162c5e2f17d324d8ccdaa60a1d14`. Report `reports/benchmark-runs/2026-11-27T124237Z/report.md` (`run_id` `2026-11-27T124237Z`): index **3.492s**, **4192** nodes, **9197** edges; **11/11 required** assertions **passed**, **0** failed; one optional assertion `hc-check-no-direct-fk-user` **unsupported** (not in required set). This is evidence for **one pinned Django repo**, not general Django precision or recall. Known adapter gap: nested Django `include(api_urls)` under `api/v1|v2|v3` (handlers may exist without `ROUTES_TO` in the graph). The negative `hc-ping-route-not-single-handler` is a **narrow regression guard**, not proof of full nested-include routing coverage. Verify source anchors from the pinned checkout, not from memory:
+    ```bash
+    export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:$PATH"
+    export CI_DATA_DIR="${CI_DATA_DIR:-$HOME/.codebase-intelligence}"
+    cd backend && uv run python benchmarks/benchmark_clone.py --slug healthchecks
+    REPO="$CI_DATA_DIR/sources/benchmarks/healthchecks"
+    PIN=c1039ad23395162c5e2f17d324d8ccdaa60a1d14
+    git -C "$REPO" rev-parse HEAD
+    ```
+    Use loop variable `relpath`, not `path`, in zsh (`path` is tied to `PATH`).
+- `uv run python benchmarks/benchmark_assert.py --all-fixtures --index` — assert graph correctness on in-repo fixtures (`must_find` + `must_not_find`; see `calibration_failed` in `harness/evaluate.py`).
+- `uv run python benchmarks/benchmark_run.py --sample` — one `index_repo_once` per fixture; writes `reports/benchmark-runs/<run-id>/` (`results.json`, `report.md`, optional `edge_samples.jsonl`).
+- `uv run python benchmarks/benchmark_run.py --external` — after enabling matrix entries: verify or clone pinned checkouts (`harness/checkout.py`), index each enabled external/smoke repo once; assertions run only when the repo `assertions.yaml` is document-level `human_reviewed` (`harness/assertion_policy.py`). Unreviewed repos report `assertions_status: not_run` and `overall_status: smoke_only` (indexing-only; **not** an accuracy pass).
+- `uv run python benchmarks/benchmark_run.py --external --clone` — shallow clone missing checkouts to `$CI_DATA_DIR/sources/benchmarks/<slug>` (network; never runs install/build scripts in the repo).
+- `uv run python benchmarks/benchmark_run.py --verify-licenses` — opt-in SPDX HTTP check for matrix external/smoke entries (skipped in fixture-only runs).
+- `uv run python benchmarks/benchmark_clone.py --slug healthchecks` (or another matrix slug) — shallow clone to `$CI_DATA_DIR/sources/benchmarks/<slug>` (no install scripts).
+- `uv run python benchmarks/benchmark_verify_licenses.py` — standalone SPDX check at pinned commit (`LICENSE`, `LICENSE.md`, `license.md`; never `HEAD`).
+- Assertion YAML validated by `harness/assertion_schema.py` (`version: 1`; kinds and classifications; optional `unsupported:` for known gaps).
+- Calibration gate: `calibration_failed()` in `harness/evaluate.py` (required = `must_find` + `must_not_find`; optional/unsupported/ambiguous semantics unchanged).
+- External exit codes (with `--external`): fixture calibration unchanged; non-zero on checkout/index `error` or on reviewed assertion `failed`; `smoke_only` does not count as accuracy pass and does not fail solely for unreviewed assertions.
+- Pytest: `test_benchmark_harness.py`, `test_license_verify.py`, `test_harness_m412.py`, `test_harness_m421.py` (checkout/policy/runner mocks). Exception: `test_license_verify.py::test_matrix_external_licenses_verified_live` (6 cases, `@pytest.mark.network`) fetches license files from `raw.githubusercontent.com`; run `pytest -m "not network"` when offline.
 
 ## Agent doc checker
 

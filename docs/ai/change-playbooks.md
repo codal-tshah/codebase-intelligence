@@ -1,8 +1,8 @@
 # Change playbooks
 
-*Last verified against code paths cited in each section (2026-11-20).*
+*Last verified against code paths cited in each section (2026-11-25).*
 
-Use with the [change-to-doc map](README.md#change-to-doc-map).
+Use with the [change-to-doc map](../documentation-map.md#change-to-doc-map-what-to-update-when).
 
 ## Add an HTTP endpoint
 
@@ -50,3 +50,12 @@ Use with the [change-to-doc map](README.md#change-to-doc-map).
 2. Wire API via `api.ts`; no floating promises.
 3. Vitest and/or Playwright if user-visible flow.
 4. Update `docs/ai/frontend-guide.md`, `docs/DESIGN.md` if visual rules touched, `CHANGELOG.md`.
+
+## Benchmark harness and external assertions
+
+1. **Fixture calibration:** add or edit `assertions.yaml` under `backend/benchmarks/repos/` (one directory per slug, e.g. `healthchecks/assertions.yaml`; `version: 1`). Validate via `harness/assertion_schema.py`. Run `uv run python benchmarks/benchmark_assert.py --slug synthetic_django --index` from `backend/`.
+2. **Matrix entry:** add or update `backend/benchmarks/repos/matrix.yaml` (40-char `commit`, `license`, `enabled`). Keep external repos `enabled: false` until assertions are `human_reviewed`.
+3. **External smoke:** implement or extend `harness/checkout.py`, `run_repo.py`, `assertion_policy.py`, `report.py` as needed; wire flags on `benchmark_run.py` (`--external`, `--clone`, `--force`).
+4. **Clone (network):** `uv run python benchmarks/benchmark_clone.py --slug healthchecks` writes only under `$CI_DATA_DIR/sources/benchmarks/` (no install/build in the target repo).
+5. **Tests:** `packages/core/tests/test_benchmark_harness.py`, `test_harness_m412.py`, `test_harness_m421.py`, `test_license_verify.py` (mock network where possible).
+6. **Docs:** [docs/ai/testing-and-quality.md](testing-and-quality.md), [docs/GAPS.md](../GAPS.md), [CHANGELOG.md](../../CHANGELOG.md), [docs/product-improvement-roadmap-2026.md](../product-improvement-roadmap-2026.md), [docs/documentation-map.md](../documentation-map.md).

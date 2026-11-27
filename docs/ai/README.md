@@ -1,6 +1,6 @@
 # AI-facing documentation index
 
-*Last verified against code: `AGENTS.md`, `backend/apps/api/src/ci_api/routers/`, `backend/apps/cli/src/ci_cli/main.py`, `backend/apps/mcp/src/ci_mcp/server.py`, `backend/packages/core/src/ci_core/` (2026-11-20).*
+*Last verified against code: `AGENTS.md`, `backend/benchmarks/harness/`, `backend/apps/api/src/ci_api/routers/`, `backend/apps/cli/src/ci_cli/main.py`, `backend/apps/mcp/src/ci_mcp/server.py`, `backend/packages/core/src/ci_core/` (2026-11-25).*
 
 ## Who reads what
 
@@ -10,6 +10,7 @@
 | Claude Code | [CLAUDE.md](../../CLAUDE.md) then this index |
 | Cursor (in-repo) | [.cursor/rules/](../../.cursor/rules/) |
 | Humans extending the product | [docs/onboarding.md](../onboarding.md), [docs/architecture.md](../architecture.md) |
+| **Which doc to edit for a change** | **[docs/documentation-map.md](../documentation-map.md)** (canonical) |
 
 ## Module docs
 
@@ -26,6 +27,8 @@
 
 ## Change-to-doc map
 
+Full table (every doc path and benchmark row): **[docs/documentation-map.md](../documentation-map.md#change-to-doc-map-what-to-update-when)**.
+
 | If you change... | Update... |
 | --- | --- |
 | HTTP routes, request/response shapes, error format, auth | `docs/ai/api-reference.md`, `.cursor/rules/11-api-routes.mdc` if conventions change, `docs/user-guide.md` if user-visible |
@@ -35,6 +38,7 @@
 | Views, Explore levels, graph algorithms, suggestions | `docs/ai/architecture-map.md`, `docs/ai/frontend-guide.md` if the UI changes, `docs/graph-architecture-research.md` status |
 | Frontend components, state, hash params, shortcuts | `docs/ai/frontend-guide.md`, `docs/user-guide.md`, `docs/DESIGN.md` for visual rules |
 | Env vars or settings (`ci_core/settings.py`), data dir layout | `README.md`/`docs/onboarding.md` env table, `docs/ai/runbook.md`, `.env.example` |
+| Benchmark harness, matrix, assertions YAML, benchmark CLIs | `docs/ai/testing-and-quality.md`, `docs/GAPS.md`, `CHANGELOG.md` if operator-visible, `docs/product-improvement-roadmap-2026.md`, `docs/documentation-map.md` if catalog changes |
 | Dependencies, lint/type/test/CI config, pre-commit | `CONTRIBUTING.md`, `docs/ai/testing-and-quality.md`, `docs/DECISIONS.md` |
 | Security, redaction, token or clone handling | `docs/SECURITY.md`, `docs/private-repos.md`, `.cursor/rules/40-security-privacy.mdc` |
 | Bug fix with a non-obvious cause | `CHANGELOG.md`; add the pitfall to `CLAUDE.md`/`AGENTS.md` only if agents could repeat it |

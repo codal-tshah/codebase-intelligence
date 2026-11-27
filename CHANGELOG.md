@@ -2,6 +2,30 @@
 
 All notable changes. Dates are when the work landed on a branch; versions are not tagged yet.
 
+## Unreleased: benchmark harness M4.1 to M4.2.3 (2026-11-24 to 2026-11-27)
+
+### Added
+- **Benchmark manifest:** `backend/benchmarks/repos/matrix.yaml` (fixtures, smoke baselines, six external candidates with verified commit SHAs; external entries disabled until assertions are `human_reviewed`).
+- **Ground-truth assertions:** `backend/benchmarks/repos/<slug>/assertions.yaml` for all nine calibration fixtures plus stub files for smoke/external repos.
+- **Harness:** `backend/benchmarks/harness/` (manifest load, entity resolution, assertion evaluation, edge review sampling, performance probes, report writer).
+- **CLI:** `benchmark_assert.py`, `benchmark_run.py`, `benchmark_clone.py` (clone under `CI_DATA_DIR/sources/benchmarks/<slug>` only).
+- **Reports:** `reports/benchmark-runs/<run-id>/` with Markdown + JSON summaries.
+- **Tests:** `packages/core/tests/test_benchmark_harness.py` (manifest, all fixture calibration, negative assertions, precision math).
+
+### Changed
+- **License verification:** `benchmark_verify_licenses.py` and `harness/license_verify.py` fetch license files at matrix-pinned SHAs (`LICENSE`, `LICENSE.md`, `license.md`).
+- **Calibration gate (M4.1.1):** `summarize()` scores both `must_find` and `must_not_find`; `calibration_failed` drives CLI and `benchmark_run` exit/status.
+- **Harness reliability (M4.1.2):** `index_repo_once()` single index per benchmark run; `assertion_schema.py` validates YAML; richer reports; `--verify-licenses` on `benchmark_run.py`.
+- **External execution (M4.2.1):** `harness/checkout.py` (pinned SHA verify, dirty-tree rejection, slug safety under `CI_DATA_DIR/sources/benchmarks/`); `harness/assertion_policy.py` (assertions run only on `human_reviewed` documents); `benchmark_run.py --external` / `--clone` / `--force`; external section in benchmark reports and `results.json`.
+- **Healthchecks ground truth (M4.2.2):** `repos/healthchecks/assertions.yaml` — human-reviewed assertions for [healthchecks/healthchecks](https://github.com/healthchecks/healthchecks) at pin `c1039ad23395162c5e2f17d324d8ccdaa60a1d14`; first human-reviewed external calibration run `2026-11-27T124237Z` (`reports/benchmark-runs/2026-11-27T124237Z/report.md`): **11/11** required passed, index ~3.5s, 4192 nodes, 9197 edges.
+- **Docs:** [docs/documentation-map.md](docs/documentation-map.md) — canonical change-to-doc map, file catalog, and benchmark harness doc index; linked from `AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md`, `docs/onboarding.md`, `docs/ai/README.md`, `.cursor/rules/01-doc-sync.mdc`.
+- **Docs (M4.2.3 / M4.2.3.1):** Recorded first human-reviewed external benchmark (healthchecks only); aligned `docs/documentation-map.md` and handoff; limitation notes in `docs/ai/testing-and-quality.md`, `docs/GAPS.md`, `docs/product-improvement-roadmap-2026.md`, `docs/DEVELOPMENT_HANDOFF.md`.
+
+### Notes
+- Fixture calibration passes on all enabled in-repo fixtures. External assertion calibration is proven for **one** reviewed repo (healthchecks); the other five matrix externals are not validated.
+- First pass is not general Django precision, recall, or full nested-`include()` coverage; see assertion document notes and `docs/ai/testing-and-quality.md`.
+- Sampled precision is computed only from manually labeled review exports (no automatic recall from the full graph).
+
 ## Unreleased: CLI & MCP explore acceptance (2026-11-24)
 
 ### Added

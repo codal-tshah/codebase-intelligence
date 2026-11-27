@@ -1,6 +1,6 @@
 # Contributing
 
-Start with [docs/onboarding.md](docs/onboarding.md) (stack, data flow, views), then [docs/architecture.md](docs/architecture.md) (pipeline and extension points). **AI agents:** [AGENTS.md](AGENTS.md) and [docs/ai/README.md](docs/ai/README.md).
+Start with [docs/onboarding.md](docs/onboarding.md) (stack, data flow, views), then [docs/architecture.md](docs/architecture.md) (pipeline and extension points). **AI agents:** [AGENTS.md](AGENTS.md) and [docs/ai/README.md](docs/ai/README.md). **Which doc to update for a change:** [docs/documentation-map.md](docs/documentation-map.md).
 
 ## Setup
 

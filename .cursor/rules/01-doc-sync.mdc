@@ -14,7 +14,7 @@ alwaysApply: true
 
 ## Change-to-doc map
 
-Full table: [docs/ai/README.md](docs/ai/README.md#change-to-doc-map).
+**Canonical (all paths and benchmark row):** [docs/documentation-map.md](docs/documentation-map.md). Short copy: [docs/ai/README.md](docs/ai/README.md#change-to-doc-map).
 
 | If you change... | Update... |
 | --- | --- |
@@ -25,6 +25,7 @@ Full table: [docs/ai/README.md](docs/ai/README.md#change-to-doc-map).
 | Views / algorithms | `docs/ai/architecture-map.md`, `docs/ai/frontend-guide.md`, `docs/graph-architecture-research.md` |
 | Frontend UX | `docs/ai/frontend-guide.md`, `docs/user-guide.md`, `docs/DESIGN.md` |
 | Env / data dir | `.env.example`, `docs/ai/runbook.md`, `docs/onboarding.md` |
+| Benchmark harness / matrix / assertions | `docs/ai/testing-and-quality.md`, `docs/GAPS.md`, `docs/documentation-map.md`, `CHANGELOG.md` if operator-visible |
 | Tooling / CI | `CONTRIBUTING.md`, `docs/ai/testing-and-quality.md`, `docs/DECISIONS.md` |
 | Security | `docs/SECURITY.md`, `docs/private-repos.md`, `.cursor/rules/40-security-privacy.mdc` |
 | Bug (non-obvious) | `CHANGELOG.md`; `AGENTS.md`/`CLAUDE.md` if agents could repeat it |
