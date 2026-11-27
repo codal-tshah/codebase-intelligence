@@ -1,5 +1,5 @@
 # Local-first hooks; mirrors CI. Install: pre-commit install (in backend venv or pip install pre-commit).
-exclude: ^(backend/benchmarks/fixtures/|docs/ui-review/)
+exclude: ^(backend/benchmarks/fixtures/|docs/ui-review/|reports/benchmark-runs/)
 default_language_version:
   python: python3.12
 
