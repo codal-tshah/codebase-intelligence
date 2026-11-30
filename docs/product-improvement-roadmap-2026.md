@@ -77,6 +77,7 @@ Details: [parsing-and-graphs.md](../research_notes/Code%20intelligence%20market%
 | M4.2.3.1 Documentation consistency (`documentation-map.md`, handoff) | **Done** (2026-11-27, docs only) |
 | M4.2.4 FastAPI full-stack external validation (16 reviewed assertions, 10/15 required passed) | **Done** (2026-11-30); failures are expected adapter gaps for a separate M5 scope |
 | M4.2.5 Flask Microblog external validation (18 reviewed assertions, 15/16 required passed) | **Done** (2026-11-30); one `FK_TO` gap for a separate M5 scope |
+| M5.1 Parser accuracy: mount prefixes from constants, `FK_TO` for `ForeignKey(Model.id)` and SQLModel `Field(foreign_key=...)` | **Done** (2026-12-01); recalibration: microblog 16/16, FastAPI 9/15 pending locator re-review of two route assertions |
 
 **Sensible next step:** M5 parser work for the FastAPI and Flask/SQLAlchemy gaps listed in [GAPS.md](GAPS.md) (FastAPI mount prefix and `ForeignKey(Model.id)` `FK_TO` first), then re-run `--external` against the same pins to measure the change. Pick a **fourth** external only after deciding which adapter or framework coverage to validate next (for example Next commerce, Starlette or DRF). Do not enable another matrix entry by default.
 

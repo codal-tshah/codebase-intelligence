@@ -23,7 +23,7 @@ flowchart LR
 
 1. **Discover**: `ci_parsers.list_source_files` walks the repo once, for the union of all analyzer extensions. It honours `.ciignore` and skips vendored, build and generated files.
 2. **Analyze**: each registered analyzer whose `detect()` matches runs on its own files (`ci_indexer.analyzers`). One analyzer failing is logged as a warning and doesn't stop the others.
-   - **Python**: AST symbols, imports and calls; Django settings, URLs, models, signals and middleware; FastAPI, Flask and ninja decorator routes, with `include_router` and `register_blueprint` prefixes; `Depends` → `INJECTS`; SQLAlchemy and SQLModel tables, columns, `ForeignKey` → `FK_TO`, and `session.get/select/add/delete` → reads and writes. Import roots include `src/` layouts and `pyproject.toml` dirs, so monorepos resolve.
+   - **Python**: AST symbols, imports and calls; Django settings, URLs, models, signals and middleware; FastAPI, Flask and ninja decorator routes, with `include_router` and `register_blueprint` prefixes (literals or statically traceable constants such as `settings.API_V1_STR`); `Depends` → `INJECTS`; SQLAlchemy and SQLModel tables, columns, `ForeignKey("table.col")` / `ForeignKey(Model.col)` / SQLModel `Field(foreign_key=...)` → `FK_TO`, and `session.get/select/add/delete` → reads and writes. Import roots include `src/` layouts and `pyproject.toml` dirs, so monorepos resolve.
    - **TypeScript/JavaScript** (tree-sitter):
      - functions, classes, object-literal API clients, React components and hooks
      - imports via relative paths, tsconfig `paths`, `@/`, workspace packages, re-exports and CommonJS

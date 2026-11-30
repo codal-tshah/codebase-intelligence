@@ -2,6 +2,16 @@
 
 All notable changes. Dates are when the work landed on a branch; versions are not tagged yet.
 
+## Unreleased: Parser accuracy, router prefixes and foreign keys, M5.1 (2026-12-01)
+
+### Fixed
+- **Mount prefixes from constants:** `include_router(prefix=...)`, `register_blueprint(url_prefix=...)` and `APIRouter(prefix=...)` now resolve module constants, `Class.ATTR` and `settings.ATTR` (`settings = Settings()`) across modules. Dynamic expressions keep the previous behaviour (no prefix). Trailing slashes are still stripped.
+- **`FK_TO` for SQLAlchemy and SQLModel:** `ForeignKey(User.id)` resolves through symbols; `ForeignKey("user.id")` also matches Flask-SQLAlchemy implicit table names; SQLModel `Field(foreign_key="user.id")` now emits `FK_TO`. A table name claimed by two models no longer produces a last-wins edge.
+- Django `ADAPTER_VERSION` is now `"7"`, so existing projects re-index in full.
+
+### Notes
+- Recalibration run `2026-12-01T-m51-recalibration` (same pins, assertion files unchanged): healthchecks 11/11; microblog 16/16 (passed); full-stack-fastapi-template 9/15. Two FastAPI route assertions still locate the endpoint by the old `/items` name and fail on locator drift; re-review is pending. `fsft-endpoint-items-collection-v1` still fails on the trailing slash.
+
 ## Unreleased: Flask Microblog external calibration, M4.2.5 (2026-11-30)
 
 ### Added

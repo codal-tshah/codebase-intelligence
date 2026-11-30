@@ -1,6 +1,6 @@
 # Development handoff
 
-*Updated 2026-11-30 for M4.2.5 (Flask Microblog external validation; third human-reviewed external, 15/16 required passed). Earlier updates: 2026-11-30 M4.2.4 (FastAPI, 10/15); 2026-11-27 for M4.2.3 / M4.2.3.1. Earlier draft 2026-11-24; a human must read and edit before relying on it.*
+*Updated 2026-12-01 for M5.1 (adapter v7: mount prefixes from constants, `FK_TO` for `ForeignKey(Model.id)` and SQLModel; recalibration microblog 16/16, FastAPI 9/15 with two locator-drift failures). Earlier updates: 2026-11-30 M4.2.5 (Microblog, 15/16); 2026-11-30 M4.2.4 (FastAPI, 10/15); 2026-11-27 for M4.2.3 / M4.2.3.1. Earlier draft 2026-11-24; a human must read and edit before relying on it.*
 
 **About this file:** Intentionally added as `docs/DEVELOPMENT_HANDOFF.md` (session continuity). There is no other `*HANDOFF*` path in the repo; it is not a duplicate of `docs/onboarding.md` or `docs/ai/README.md`. Listed in [documentation-map.md](documentation-map.md) under session handoff; remains untracked until an operator chooses to commit it.
 
@@ -127,7 +127,7 @@ Recommended sequence:
 
 1. Commits 1 to 3 are done (`8b7acdb` harness, `a043935` healthchecks, then the docs commit). Remaining: optional commit 4 with only `reports/benchmark-runs/2026-11-27T124237Z/report.md` and `results.json`, plus an optional `.gitignore` rule for scratch runs; decide whether to delete the other run folders. Re-run the 6 live license tests when the network is stable. Ask the user before each `git commit`.
 2. Run `npm run build` and Playwright E2E.
-3. **M4.2+:** healthchecks first external calibration is done (section 2); M4.2.3 and M4.2.3.1 documentation are done. The second and third externals (FastAPI M4.2.4, Microblog M4.2.5) are done. Next: M5 parser work for the FastAPI and Flask/SQLAlchemy gaps (see `docs/GAPS.md`), then re-run `--external` on the same pins; choose a **fourth** external only after deciding which gap to validate, review assertions, then enable **that single** entry (do not batch-enable the three remaining externals).
+3. **M5.1** is done in the working tree (see `CHANGELOG.md`); pending: user re-review of the two FastAPI route locators (`/items` to `/api/v1/items`). **M4.2+:** healthchecks first external calibration is done (section 2); M4.2.3 and M4.2.3.1 documentation are done. The second and third externals (FastAPI M4.2.4, Microblog M4.2.5) are done. Next: M5 parser work for the FastAPI and Flask/SQLAlchemy gaps (see `docs/GAPS.md`), then re-run `--external` on the same pins; choose a **fourth** external only after deciding which gap to validate, review assertions, then enable **that single** entry (do not batch-enable the three remaining externals).
 4. PVA acceptance: restart `ci serve` (ask the user first), full re-index of the PVA project, check every sidebar view at `http://localhost:5173/#/p=<project-id>&v=<view>` against the acceptance list in the plan (no test modules in Integrations by default, ETL/scripts/ots as packages, ER types without trailing `]`, `/v1/comps` guard column non-empty).
 5. Backlog from `docs/GAPS.md` and `docs/product-improvement-roadmap-2026.md`.
 
@@ -149,7 +149,7 @@ Recommended sequence:
 
 Run `git status --short` and `git log --oneline -5` locally; trust their output over this section.
 
-- Branch `FR-9`. Benchmark commits `8b7acdb` and `a043935`, followed by the docs commit, `49dcf23` (preserved healthchecks report), and the M4.2.4 commits `dd75c2c` (FastAPI assertions + matrix), `8c8ea9e` (docs) and `353508d` (preserved FastAPI report). M4.2.5 (Microblog) changes are working-tree or staged until the user approves each commit; refresh with `git status` and `git log`.
+- Branch `FR-10` (M4.2.5 commits `a2d2baf`, `3ca6ced`, `f0c81cf`; M5.1 adapter and docs changes are working-tree until the user approves commits). Earlier on `FR-9`: benchmark commits `8b7acdb` and `a043935`, followed by the docs commit, `49dcf23` (preserved healthchecks report), and the M4.2.4 commits `dd75c2c` (FastAPI assertions + matrix), `8c8ea9e` (docs) and `353508d` (preserved FastAPI report). Refresh with `git status` and `git log`.
 - Expected after the docs commit: no tracked modifications; only `reports/benchmark-runs/` untracked (see section 4).
 - **Important:** confirm with the user before deleting any run folder under `reports/benchmark-runs/`.
 
