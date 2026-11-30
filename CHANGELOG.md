@@ -10,7 +10,7 @@ All notable changes. Dates are when the work landed on a branch; versions are no
 - Django `ADAPTER_VERSION` is now `"7"`, so existing projects re-index in full.
 
 ### Notes
-- Recalibration run `2026-12-01T-m51-recalibration` (same pins, assertion files unchanged): healthchecks 11/11; microblog 16/16 (passed); full-stack-fastapi-template 9/15. Two FastAPI route assertions still locate the endpoint by the old `/items` name and fail on locator drift; re-review is pending. `fsft-endpoint-items-collection-v1` still fails on the trailing slash.
+- Recalibration run `2026-12-01T-m51-recalibration` (same pins, assertion files unchanged): healthchecks 11/11; microblog 16/16 (passed); full-stack-fastapi-template 9/15. Two FastAPI route assertions located the endpoint by the old `/items` name and failed on locator drift. **M5.1b** (approved by codal-tshah) renamed those two locators to `/api/v1/items` with no change to their claims; `benchmark_assert --slug full-stack-fastapi-template --index` now reports **11/15**. `fsft-endpoint-items-collection-v1` still fails on the trailing slash.
 
 ## Unreleased: Flask Microblog external calibration, M4.2.5 (2026-11-30)
 
