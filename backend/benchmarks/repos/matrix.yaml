@@ -198,7 +198,7 @@ repos:
 
   - slug: microblog
     kind: external
-    enabled: false
+    enabled: true
     tier: initial
     url: https://github.com/miguelgrinberg/microblog
     commit: a975ef64864354867c88e0ed3a17ba7d17dca752  # pragma: allowlist secret
@@ -208,6 +208,15 @@ repos:
     categories: [flask, sqlalchemy]
     size_class: small
     assertions: repos/microblog/assertions.yaml
+    notes: >-
+      Enabled after human review (reviewer codal-tshah) of 18 source-grounded assertions: 16
+      required (must_find) plus 2 optional unsupported (relationship() has no edge type; Jinja
+      templates have no node type). Expected result is 15/16 required passed; the one required
+      failure is FK_TO for sa.ForeignKey(User.id), which the graph records as a Field property
+      but never emits as an edge. A failed calibration is a valid result. Pin equals the tip of
+      main (GitHub compare: identical). Literal blueprint url_prefix values are applied, unlike
+      the FastAPI non-literal prefix. Narrow calibration of one Flask app at one commit; not
+      evidence of general Flask or SQLAlchemy accuracy.
 
   - slug: vercel-commerce
     kind: external

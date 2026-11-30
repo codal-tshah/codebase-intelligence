@@ -1,7 +1,467 @@
 version: 1
 repo: microblog
-reviewer: proposed
-reviewer_status: not_reviewed
-notes: Author must_find assertions from source at matrix commit before enable.
+reviewer: codal-tshah
+reviewer_status: human_reviewed
+notes: |
+  Human reviewed by codal-tshah (all 18 assertions approved as written). Authored for M4.2.5 against matrix pin
+  a975ef64864354867c88e0ed3a17ba7d17dca752 (miguelgrinberg/microblog, MIT, commit "Update README file",
+  2023-12-03). Source anchors were taken from `git show`-consistent bytes of the pinned checkout under
+  `$CI_DATA_DIR/sources/benchmarks/microblog` (HEAD equals pin; clean tree).
 
-assertions: []
+  Ground truth describes what the SOURCE establishes, not what the current graph contains. Any required
+  failure is evidence of an adapter limitation and must not be weakened.
+
+  PROVENANCE: GitHub compare `main...<pin>` reports `identical` (ahead 0, behind 0, merge base equals the
+  pin), so the pin is the tip of the default branch `main`. GitHub reports license MIT and the checkout
+  LICENSE reads "The MIT License (MIT)". A local `git merge-base --is-ancestor` against the --depth 1
+  clone is not used for ancestry (shallow history can false-negative).
+
+  APP SHAPE: classic Flask application factory. `create_app` (app/__init__.py line 31) registers blueprints
+  at lines 46-59: errors and main with no prefix, auth with url_prefix='/auth' (line 50), api with
+  url_prefix='/api' (line 59). Each blueprint is imported inside create_app under a local alias
+  (`from app.auth import bp as auth_bp`, line 49). Routes use `@bp.route(...)`. Server-rendered Jinja
+  templates, no separate JS/React client, no HTTP client calls (graph reports http_calls 0), so no
+  cross-stack assertion is authored.
+
+  DUPLICATE ENDPOINT NAMES: `/api/tokens` (POST line 6, DELETE line 14), `/api/users` (GET line 16, POST
+  line 45) and `/api/users/<int:id>` (GET line 10, PUT line 64) each map to several nodes. Every endpoint
+  locator carries `path` plus `line`. harness.resolve_entity (used for edge_exists sources) honours line;
+  harness.resolve_endpoint (used for node_exists endpoints and Endpoint targets) ignores line, so the one
+  node_exists endpoint assertion uses a name that is unique.
+
+  BLUEPRINT PREFIXES (contrast with M4.2.4): the graph applies the literal url_prefix values ('/auth',
+  '/api') and names endpoints `/auth/login`, `/api/tokens`, so mount-prefix composition for Flask register_blueprint
+  with a literal prefix and a function-local alias import is expected to pass here. This contrasts with the
+  FastAPI template, where the prefix was `settings.API_V1_STR` (a non-literal) and was not applied. This is
+  an observation about two repositories, not a proven cause.
+
+  FK_TO (central expected failure): models declare `sa.ForeignKey(User.id)` (class-attribute form) at
+  app/models.py lines 293 (Post.user_id), 305 and 307 (Message.sender_id, recipient_id), 327
+  (Notification.user_id) and 342 (Task.user_id). The graph records `foreign_key: 'User.id'` as a property on
+  each Field node but emits 0 FK_TO edges graph-wide. Code read, not tested by a change:
+  `ci_adapters_django/adapter.py` resolves the target by `self.tablenames.get(ref.split('.')[0])`; tablenames
+  is filled only from an explicit string `__tablename__` (or SQLModel table=True) via `_sqlalchemy_table`, and
+  this repo declares no `__tablename__` (Flask-SQLAlchemy derives table names implicitly), and the lookup key
+  here would be the class name 'User'. Only Post is asserted as required; Message, Notification and Task use
+  the identical form and would add no independent signal. docs/GAPS.md already records that ForeignKey(Model.id)
+  targets are missed (about 91% FK resolution on the reference repo).
+
+  NOT ASSERTED (recorded for the review package): (a) the `followers` association table
+  (models.py lines 88-95, `sa.ForeignKey('user.id')` string form) has no Table node in the graph (graph
+  has no Table nodes), so the source entity cannot be located; (b) Flask endpoint-name references such as
+  `url_for('main.index')` and (c) `@bp.before_app_request` / `@bp.app_errorhandler` hooks have no
+  clearly matching edge type (MIDDLEWARE has 0 edges, and mapping a Flask hook to Middleware is an
+  interpretation); (d) `current_user.follow(user)` call targets depend on a Flask-Login LocalProxy and are not
+  statically typed.
+
+  NEGATIVES: none. FK_TO, HTTP_CALLS and INJECTS have zero instances, and harness.evaluate._eval_negative
+  maps any inner failure (including an unresolved entity) to pass, so a negative would pass vacuously.
+  Same limitation as hc-check-no-direct-fk-user.
+
+  UNSUPPORTED: SQLAlchemy `relationship()` has no edge type (see mb-relationship-user-posts) and Jinja
+  `render_template` has no target node type (templates are not indexed; see mb-index-renders-template).
+
+assertions:
+
+  # ---------------------------------------------------------------- routing
+
+  - id: mb-endpoint-auth-login
+    kind: node_exists
+    classification: must_find
+    reviewer_status: human_reviewed
+    spec:
+      entity:
+        type: Endpoint
+        name: /auth/login
+        path: app/auth/routes.py
+        methods: [GET, POST]
+      source_justification:
+        file: app/auth/routes.py
+        line: 14
+        note: >-
+          '@bp.route("/login", methods=["GET", "POST"])' on blueprint 'auth' which is registered with
+          'app.register_blueprint(auth_bp, url_prefix="/auth")' (app/__init__.py line 50). Mounted path is
+          /auth/login.
+
+  - id: mb-route-auth-login-to-handler
+    kind: edge_exists
+    classification: must_find
+    reviewer_status: human_reviewed
+    spec:
+      source:
+        type: Endpoint
+        name: /auth/login
+        path: app/auth/routes.py
+        line: 14
+      target:
+        qualified_name: app.auth.routes.login
+      edge:
+        type: ROUTES_TO
+        direction: out
+      source_justification:
+        file: app/auth/routes.py
+        line: 14
+        note: '@bp.route("/login", ...) binds the endpoint to def login (line 15).'
+
+  - id: mb-route-root-to-index
+    kind: edge_exists
+    classification: must_find
+    reviewer_status: human_reviewed
+    spec:
+      source:
+        type: Endpoint
+        name: /
+        path: app/main/routes.py
+        line: 25
+      target:
+        qualified_name: app.main.routes.index
+      edge:
+        type: ROUTES_TO
+        direction: out
+      source_justification:
+        file: app/main/routes.py
+        line: 25
+        note: >-
+          '@bp.route("/", methods=["GET", "POST"])' stacked above '@bp.route("/index", ...)' (line 26) and
+          '@login_required' (line 27) on def index (line 28). The main blueprint is registered with no
+          url_prefix (app/__init__.py line 53), so the path is /.
+
+  - id: mb-route-index-alias-to-index
+    kind: edge_exists
+    classification: must_find
+    reviewer_status: human_reviewed
+    spec:
+      source:
+        type: Endpoint
+        name: /index
+        path: app/main/routes.py
+        line: 26
+      target:
+        qualified_name: app.main.routes.index
+      edge:
+        type: ROUTES_TO
+        direction: out
+      source_justification:
+        file: app/main/routes.py
+        line: 26
+        note: >-
+          Second stacked '@bp.route("/index", ...)' maps a second URL to the same handler def index
+          (line 28). Tests that two decorator routes produce two endpoints routing to one function.
+
+  - id: mb-route-api-tokens-post-to-get-token
+    kind: edge_exists
+    classification: must_find
+    reviewer_status: human_reviewed
+    spec:
+      source:
+        type: Endpoint
+        name: /api/tokens
+        path: app/api/tokens.py
+        line: 6
+      target:
+        qualified_name: app.api.tokens.get_token
+      edge:
+        type: ROUTES_TO
+        direction: out
+      source_justification:
+        file: app/api/tokens.py
+        line: 6
+        note: >-
+          '@bp.route("/tokens", methods=["POST"])' (line 6) then '@basic_auth.login_required' (7) on def
+          get_token (8). The api blueprint is registered with url_prefix='/api' (app/__init__.py line 59),
+          so the mounted path is /api/tokens. Shares the path with the DELETE route at line 14, so the
+          locator discriminates on line.
+
+  - id: mb-route-api-tokens-delete-to-revoke-token
+    kind: edge_exists
+    classification: must_find
+    reviewer_status: human_reviewed
+    spec:
+      source:
+        type: Endpoint
+        name: /api/tokens
+        path: app/api/tokens.py
+        line: 14
+      target:
+        qualified_name: app.api.tokens.revoke_token
+      edge:
+        type: ROUTES_TO
+        direction: out
+      source_justification:
+        file: app/api/tokens.py
+        line: 14
+        note: '@bp.route("/tokens", methods=["DELETE"]) (line 14) binds def revoke_token (line 16).'
+
+  - id: mb-route-api-users-list-to-get-users
+    kind: edge_exists
+    classification: must_find
+    reviewer_status: human_reviewed
+    spec:
+      source:
+        type: Endpoint
+        name: /api/users
+        path: app/api/users.py
+        line: 16
+      target:
+        qualified_name: app.api.users.get_users
+      edge:
+        type: ROUTES_TO
+        direction: out
+      source_justification:
+        file: app/api/users.py
+        line: 16
+        note: >-
+          '@bp.route("/users", methods=["GET"])' (line 16) binds def get_users (line 18); same path as the
+          POST route at line 45.
+
+  - id: mb-route-api-users-create-to-create-user
+    kind: edge_exists
+    classification: must_find
+    reviewer_status: human_reviewed
+    spec:
+      source:
+        type: Endpoint
+        name: /api/users
+        path: app/api/users.py
+        line: 45
+      target:
+        qualified_name: app.api.users.create_user
+      edge:
+        type: ROUTES_TO
+        direction: out
+      source_justification:
+        file: app/api/users.py
+        line: 45
+        note: >-
+          '@bp.route("/users", methods=["POST"])' (line 45) binds def create_user (line 46). Method-specific
+          resolution against the GET /api/users endpoint at line 16.
+
+  # ---------------------------------------------------------------- models
+
+  - id: mb-model-user-detected
+    kind: node_exists
+    classification: must_find
+    reviewer_status: human_reviewed
+    spec:
+      entity:
+        type: Model
+        name: User
+        path: app/models.py
+        line: 98
+      source_justification:
+        file: app/models.py
+        line: 98
+        note: 'class User(PaginatedAPIMixin, UserMixin, db.Model) - Flask-SQLAlchemy model.'
+
+  - id: mb-fk-post-to-user
+    kind: edge_exists
+    classification: must_find
+    reviewer_status: human_reviewed
+    spec:
+      source:
+        type: Model
+        name: Post
+        path: app/models.py
+        line: 287
+      target:
+        type: Model
+        name: User
+        path: app/models.py
+        line: 98
+      edge:
+        type: FK_TO
+        direction: out
+      source_justification:
+        file: app/models.py
+        line: 293
+        note: >-
+          'user_id: so.Mapped[int] = so.mapped_column(sa.ForeignKey(User.id), index=True)' spanning lines
+          293-294 on class Post (line 287). The target is the User model (line 98). Both Model nodes resolve
+          independently. Expected to fail: the graph records foreign_key='User.id' on the Field but emits no
+          FK_TO edge (0 graph-wide).
+
+  - id: mb-relationship-user-posts
+    kind: edge_exists
+    classification: optional
+    reviewer_status: human_reviewed
+    unsupported: >-
+      Not representable in the current graph model. ci_core.models.EdgeType has no association or
+      relationship member, and FK_TO would be a different and incorrect claim because
+      so.relationship(back_populates=...) is an ORM navigation property, not a database foreign key.
+      Recorded as a source observation only; excluded from the required denominator.
+    spec:
+      source:
+        type: Model
+        name: User
+        path: app/models.py
+        line: 98
+      target:
+        type: Model
+        name: Post
+        path: app/models.py
+        line: 287
+      edge:
+        type: FK_TO
+        direction: out
+      source_justification:
+        file: app/models.py
+        line: 113
+        note: >-
+          'posts: so.WriteOnlyMapped["Post"] = so.relationship(back_populates="author")' on User, paired
+          with 'author: so.Mapped[User] = so.relationship(back_populates="posts")' on Post (line 297).
+
+  # ---------------------------------------------------------------- orm access
+
+  - id: mb-register-writes-user
+    kind: edge_exists
+    classification: must_find
+    reviewer_status: human_reviewed
+    spec:
+      source:
+        qualified_name: app.auth.routes.register
+      target:
+        type: Model
+        name: User
+        path: app/models.py
+        line: 98
+      edge:
+        type: WRITES_MODEL
+        direction: out
+      source_justification:
+        file: app/auth/routes.py
+        line: 45
+        note: >-
+          'user = User(username=..., email=...)' (45), 'db.session.add(user)' (47),
+          'db.session.commit()' (48) inside def register (line 40).
+
+  - id: mb-index-writes-post
+    kind: edge_exists
+    classification: must_find
+    reviewer_status: human_reviewed
+    spec:
+      source:
+        qualified_name: app.main.routes.index
+      target:
+        type: Model
+        name: Post
+        path: app/models.py
+        line: 287
+      edge:
+        type: WRITES_MODEL
+        direction: out
+      source_justification:
+        file: app/main/routes.py
+        line: 35
+        note: >-
+          'post = Post(body=..., author=current_user, language=language)' (35-36), 'db.session.add(post)'
+          (37), 'db.session.commit()' (38) inside def index (line 28).
+
+  - id: mb-send-message-writes-message
+    kind: edge_exists
+    classification: must_find
+    reviewer_status: human_reviewed
+    spec:
+      source:
+        qualified_name: app.main.routes.send_message
+      target:
+        type: Model
+        name: Message
+        path: app/models.py
+        line: 303
+      edge:
+        type: WRITES_MODEL
+        direction: out
+      source_justification:
+        file: app/main/routes.py
+        line: 187
+        note: >-
+          'msg = Message(author=current_user, recipient=user, body=...)' (187-188) and
+          'db.session.add(msg)' (189), commit at line 192, inside def send_message (line 183).
+
+  - id: mb-user-view-reads-user
+    kind: edge_exists
+    classification: must_find
+    reviewer_status: human_reviewed
+    spec:
+      source:
+        qualified_name: app.main.routes.user
+      target:
+        type: Model
+        name: User
+        path: app/models.py
+        line: 98
+      edge:
+        type: READS_MODEL
+        direction: out
+      source_justification:
+        file: app/main/routes.py
+        line: 74
+        note: 'user = db.first_or_404(sa.select(User).where(User.username == username)) inside def user (line 73).'
+
+  # ---------------------------------------------------------------- templates
+
+  - id: mb-index-renders-template
+    kind: edge_exists
+    classification: optional
+    reviewer_status: human_reviewed
+    unsupported: >-
+      Not representable in the current graph. Jinja templates are not indexed and ci_core.models.NodeType
+      has no Template member (RENDERS links components), so there is no target entity to locate for
+      render_template('index.html'). Recorded as a source observation only; excluded from the required
+      denominator.
+    spec:
+      source:
+        qualified_name: app.main.routes.index
+      target:
+        type: Component
+        name: index.html
+      edge:
+        type: RENDERS
+        direction: out
+      source_justification:
+        file: app/main/routes.py
+        line: 49
+        note: "return render_template('index.html', title=_('Home'), form=form, ...) inside def index."
+
+  # ---------------------------------------------------------------- imports
+
+  - id: mb-import-main-routes-to-models
+    kind: edge_exists
+    classification: must_find
+    reviewer_status: human_reviewed
+    spec:
+      source:
+        type: Module
+        qualified_name: app.main.routes
+      target:
+        type: Module
+        qualified_name: app.models
+      edge:
+        type: IMPORTS
+        direction: out
+      source_justification:
+        file: app/main/routes.py
+        line: 11
+        note: 'from app.models import User, Post, Message, Notification - Python intra-package import.'
+
+  - id: mb-import-app-factory-to-auth-blueprint
+    kind: edge_exists
+    classification: must_find
+    reviewer_status: human_reviewed
+    spec:
+      source:
+        type: Module
+        path: app/__init__.py
+      target:
+        type: Module
+        path: app/auth/__init__.py
+      edge:
+        type: IMPORTS
+        direction: out
+      source_justification:
+        file: app/__init__.py
+        line: 49
+        note: >-
+          'from app.auth import bp as auth_bp' is a function-scope (lazy) import inside create_app
+          (line 31) that resolves to the app.auth package module. Located by path because the qualified
+          names 'app' and 'app.auth' each match both a Package and a Module node.
