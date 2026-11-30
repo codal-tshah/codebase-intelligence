@@ -51,9 +51,15 @@ notes: |
   so fsft-endpoint-items-collection-v1 asserts the source-grounded path and is expected to fail.
   Corroborated through the product tool surface: `GraphTools.trace_endpoint("/items")` returns a
   full chain, `GraphTools.trace_endpoint("/api/v1/items/")` returns `{"error": "endpoint not found"}`.
+  M5.1b REALIGNMENT (2026-12-01, approved by codal-tshah): Django adapter v7 (M5.1) resolves
+  `settings.API_V1_STR` through `settings = Settings()`, so the graph now names the endpoint
+  `/api/v1/items` (trailing slash still stripped by the `_join_route` convention). The two route
+  locators that named the source endpoint `/items` were renamed to `/api/v1/items`; their claims
+  (ROUTES_TO to read_items / create_item) are unchanged. fsft-endpoint-items-collection-v1 is
+  unchanged and still expects `/api/v1/items/`. Observations above describe the M4.2.4 graph.
 
-  DUPLICATE ENDPOINT NAMES: `/items` resolves to two nodes (GET line 13, POST line 61) and
-  `/items/{id}` to three (GET 48, PUT 75, DELETE 99). Every endpoint locator below therefore
+  DUPLICATE ENDPOINT NAMES: `/api/v1/items` (M4.2.4: `/items`) resolves to two nodes (GET line 13,
+  POST line 61) and `/api/v1/items/{id}` (M4.2.4: `/items/{id}`) to three (GET 48, PUT 75, DELETE 99). Every endpoint locator below therefore
   carries `path` plus `line`, which `harness.resolve_entity.resolve_entity` uses to disambiguate.
 
   NEGATIVE ASSERTIONS: none authored. Per review policy a negative is only meaningful when both
@@ -102,7 +108,7 @@ assertions:
     spec:
       source:
         type: Endpoint
-        name: /items
+        name: /api/v1/items
         path: backend/app/api/routes/items.py
         line: 13
       target:
@@ -122,7 +128,7 @@ assertions:
     spec:
       source:
         type: Endpoint
-        name: /items
+        name: /api/v1/items
         path: backend/app/api/routes/items.py
         line: 61
       target:
@@ -135,7 +141,7 @@ assertions:
         line: 61
         note: >-
           '@router.post("/", response_model=ItemPublic)' binds def create_item (line 62). Shares the
-          name /items with the GET endpoint at line 13, so this tests HTTP-method-specific
+          name /api/v1/items with the GET endpoint at line 13, so this tests HTTP-method-specific
           resolution: the locator discriminates on line.
 
   # ------------------------------------------------- dependency injection
