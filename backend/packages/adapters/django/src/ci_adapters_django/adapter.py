@@ -47,7 +47,7 @@ from ci_parsers import (
     structural_fingerprint,
 )
 
-ADAPTER_VERSION = "7"
+ADAPTER_VERSION = "8"
 
 RELATION_FIELDS = {"ForeignKey", "OneToOneField", "ManyToManyField"}
 FIELD_KWARGS = ("max_length", "null", "blank", "unique", "primary_key", "db_index", "related_name", "on_delete")
@@ -109,6 +109,8 @@ def _compact_field_type(raw: str) -> tuple[str, bool | None]:
 SQLA_COLUMN_FUNCS = {"Column", "mapped_column", "relationship", "Field"}
 SQLA_READ_FUNCS = {"query", "select", "get", "get_one", "scalars", "scalar"}
 SQLA_WRITE_FUNCS = {"delete", "update", "insert", "merge", "add", "add_all", "bulk_save_objects"}
+SESSION_WRITE_FUNCS = {"add", "merge", "delete"}  # take one model instance
+MODEL_CONSTRUCTORS = {"model_validate", "model_construct", "from_orm", "parse_obj", "construct"}
 
 
 @dataclass
@@ -186,6 +188,8 @@ class _Analyzer:
         self.implicit_tables: dict[str, str] = {}  # Flask-SQLAlchemy snake_case name -> model qn
         self._str_consts: dict[tuple[str, str], str] | None = None  # (module, NAME) -> "literal"
         self._instances: dict[tuple[str, str], str] = {}  # (module, name) -> class qn for `name = Class()`
+        self._dep_alias_cache: dict[str, dict[str, ast.AST]] = {}  # module -> `Annotated[...]` aliases
+        self._local_types_cache: dict[str, dict[str, str]] = {}  # function qn -> {local name: model qn}
         self.web_apps: dict[tuple[str, str], dict[str, Any]] = {}
         self.web_mounts: dict[tuple[str, str], list[tuple[tuple[str, str] | None, str]]] = {}
         self.nodes: dict[str, NodeRecord] = {}
@@ -1035,6 +1039,22 @@ class _Analyzer:
                                 extractor="sqlalchemy.orm",
                                 confidence=0.8,
                             )
+                if tail in SESSION_WRITE_FUNCS and call.caller != "<module>" and _is_session_receiver(call.callee):
+                    # `session.add(item)` where `item` is a local bound to a model in the same function
+                    local_types = self._local_model_types(f"{mod.name}.{call.caller}")
+                    for arg in call.args:
+                        model_qn = local_types.get(arg) if arg else None
+                        if model_qn:
+                            self._edge(
+                                EdgeType.WRITES_MODEL,
+                                src_id,
+                                self.symbols[model_qn],
+                                rel=mod.rel,
+                                line=call.line,
+                                extractor="sqlalchemy.orm",
+                                confidence=0.75,
+                                via="session",
+                            )
 
                 hit = self.resolve(pr, call.callee, class_qn)
                 if not hit:
@@ -1641,9 +1661,65 @@ class _Analyzer:
                 view_node.properties["role"] = "views"
                 view_node.properties["layer"] = "api"
 
+    def _local_model_types(self, func_qn: str) -> dict[str, str]:
+        """Local names bound to a model instance inside one function, from unambiguous evidence only:
+        ``x = Model(...)``, ``x = Model.model_validate(...)``-style constructors, ``x = session.get(Model, ...)``
+        and parameters annotated ``x: Model``. A name bound to two different models is dropped."""
+        cached = self._local_types_cache.get(func_qn)
+        if cached is not None:
+            return cached
+        out: dict[str, str] = {}
+        self._local_types_cache[func_qn] = out
+        sym = self.sym_info.get(func_qn)
+        if sym is None or not isinstance(sym.node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            return out
+        pr = self.sym_module[func_qn].pr
+        class_qn = sym.parent_class
+        found: dict[str, set[str]] = {}
+
+        def model_of(dotted: str | None) -> str | None:
+            hit = self.resolve(pr, dotted, class_qn) if dotted else None
+            return hit[0] if hit and not hit[1] and hit[0] in self.model_qns else None
+
+        args = sym.node.args
+        for a in (*args.posonlyargs, *args.args, *args.kwonlyargs):
+            m = model_of(dotted_name(a.annotation)) if isinstance(a.annotation, (ast.Name, ast.Attribute)) else None
+            if m:
+                found.setdefault(a.arg, set()).add(m)
+        for node in ast.walk(sym.node):
+            if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+                name, value = node.targets[0].id, node.value
+            elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and node.value is not None:
+                name, value = node.target.id, node.value
+            else:
+                continue
+            if not isinstance(value, ast.Call):
+                continue
+            m = None
+            if isinstance(value.func, (ast.Name, ast.Attribute)):
+                m = model_of(dotted_name(value.func))  # Model(...)
+            if m is None and isinstance(value.func, ast.Attribute) and value.func.attr in MODEL_CONSTRUCTORS:
+                m = model_of(dotted_name(value.func.value))  # Model.model_validate(...)
+            if (
+                m is None
+                and isinstance(value.func, ast.Attribute)
+                and value.func.attr in ("get", "get_one")
+                and _is_session_receiver(dotted_name(value.func) or "")
+                and value.args
+            ):
+                m = model_of(dotted_name(value.args[0]))  # session.get(Model, pk)
+            if m:
+                found.setdefault(name, set()).add(m)
+        out.update({k: next(iter(v)) for k, v in found.items() if len(v) == 1})
+        return out
+
     def _module_dep_alias_values(self, mod: _Module) -> dict[str, ast.AST]:
         """Module-level `FooDep = Annotated[..., Depends(...)]` bodies for parameter annotations."""
+        cached = self._dep_alias_cache.get(mod.name)
+        if cached is not None:
+            return cached
         out: dict[str, ast.AST] = {}
+        self._dep_alias_cache[mod.name] = out
         tree = mod.pr.tree
         if tree is None:
             return out
@@ -1663,17 +1739,59 @@ class _Analyzer:
                 out[name] = value
         return out
 
-    def _depends_calls(self, ann: ast.AST | None, mod: _Module) -> list[ast.Call]:
+    def _dep_alias(self, mod: _Module, ann: ast.AST) -> tuple[_Module, ast.AST] | None:
+        """``SessionDep`` / ``deps.SessionDep`` -> (defining module, ``Annotated[...]`` body).
+
+        Follows imports and package re-exports so a handler in ``routes/items.py`` sees the alias
+        declared in ``api/deps.py``; ``Depends(fn)`` is then resolved in the defining module."""
+        dotted = dotted_name(ann) if isinstance(ann, (ast.Name, ast.Attribute)) else None
+        if not dotted:
+            return None
+        local = self._module_dep_alias_values(mod)
+        if dotted in local:
+            return mod, local[dotted]
+        head, _, rest = dotted.partition(".")
+        target = mod.pr.aliases.get(head)
+        if not target:
+            return None
+        full = f"{target}.{rest}" if rest else target
+        for _ in range(4):
+            module_name, _, var = full.rpartition(".")
+            owner = self.modules.get(module_name)
+            if owner is None:
+                return None
+            aliases = self._module_dep_alias_values(owner)
+            if var in aliases:
+                return owner, aliases[var]
+            nxt = owner.pr.aliases.get(var)
+            if not nxt or nxt == full:
+                return None
+            full = nxt  # re-exported through a package __init__ or a second module
+        return None
+
+    def _depends_calls(self, ann: ast.AST | None, mod: _Module) -> list[tuple[ast.Call, _Module]]:
+        """``Depends(...)`` / ``Security(...)`` calls in a parameter annotation, each paired with the
+        module whose imports resolve its argument (the alias's module for imported aliases)."""
         if ann is None:
             return []
-        dep_aliases = self._module_dep_alias_values(mod)
-        root = dep_aliases[ann.id] if isinstance(ann, ast.Name) and ann.id in dep_aliases else ann
-        calls: list[ast.Call] = []
-        for sub in ast.walk(root):
-            if not isinstance(sub, ast.Call) or not sub.args:
-                continue
-            if (dotted_name(sub.func) or "").split(".")[-1] in DI_FUNCTIONS:
-                calls.append(sub)
+        roots: list[tuple[ast.AST, _Module]] = []
+        alias = self._dep_alias(mod, ann)
+        if alias is not None:
+            roots.append((alias[1], alias[0]))
+        else:
+            roots.append((ann, mod))
+            if isinstance(ann, ast.Subscript):  # Optional[SessionDep], Annotated[X, ...]
+                for sub in ast.walk(ann.slice):
+                    hit = self._dep_alias(mod, sub) if isinstance(sub, (ast.Name, ast.Attribute)) else None
+                    if hit is not None:
+                        roots.append((hit[1], hit[0]))
+        calls: list[tuple[ast.Call, _Module]] = []
+        for root, ctx in roots:
+            for sub in ast.walk(root):
+                if not isinstance(sub, ast.Call) or not sub.args:
+                    continue
+                if (dotted_name(sub.func) or "").split(".")[-1] in DI_FUNCTIONS:
+                    calls.append((sub, ctx))
         return calls
 
     def _link_dependency_injection(self) -> None:
@@ -1692,11 +1810,11 @@ class _Analyzer:
             ]
             seen_calls: set[int] = set()
             for ann in param_annotations:
-                for sub in self._depends_calls(ann, mod):
+                for sub, ctx in self._depends_calls(ann, mod):
                     if id(sub) in seen_calls:
                         continue
                     seen_calls.add(id(sub))
-                    hit = self.resolve(mod.pr, dotted_name(sub.args[0]) or "", class_qn)
+                    hit = self.resolve(ctx.pr, dotted_name(sub.args[0]) or "", class_qn if ctx is mod else None)
                     if not hit or hit[1] or hit[0] not in self.symbols:
                         continue
                     self.frameworks.add("fastapi")
@@ -1705,7 +1823,9 @@ class _Analyzer:
                         sid,
                         self.symbols[hit[0]],
                         rel=mod.rel,
-                        line=getattr(sub, "lineno", sym.start_line),
+                        line=getattr(ann, "lineno", sym.start_line)
+                        if ctx is not mod
+                        else getattr(sub, "lineno", sym.start_line),
                         extractor="fastapi.depends",
                         confidence=0.9,
                         relation="depends",
@@ -1977,6 +2097,13 @@ def _simple_assign(stmt: ast.stmt) -> tuple[str | None, ast.expr | None]:
     if isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name) and stmt.value is not None:
         return stmt.target.id, stmt.value
     return None, None
+
+
+def _is_session_receiver(callee: str) -> bool:
+    """``session.add`` / ``db.session.add`` / ``self.session.add``, or the parser's typed rewrite
+    (``SessionDep.add``, ``AsyncSession.add``); not ``items.add`` or ``seen.add``."""
+    receiver = callee.rpartition(".")[0]
+    return "session" in receiver.rpartition(".")[2].lower()
 
 
 def _snake_case(name: str) -> str:
