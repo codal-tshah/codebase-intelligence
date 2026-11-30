@@ -37,9 +37,13 @@ docs/ui-review/after/*
 # FR-3 review shots of a private reference repo (pva-*): local review only, never committed
 docs/ui-review/fr3/**/pva-*
 
-# Preserve only the canonical human-reviewed Healthchecks benchmark report.
+# Preserve only the canonical human-reviewed external benchmark reports (Healthchecks, FastAPI full-stack).
 /reports/benchmark-runs/*
 !/reports/benchmark-runs/2026-11-27T124237Z/
 /reports/benchmark-runs/2026-11-27T124237Z/*
 !/reports/benchmark-runs/2026-11-27T124237Z/report.md
 !/reports/benchmark-runs/2026-11-27T124237Z/results.json
+!/reports/benchmark-runs/2026-11-30T-m424-fastapi/
+/reports/benchmark-runs/2026-11-30T-m424-fastapi/*
+!/reports/benchmark-runs/2026-11-30T-m424-fastapi/report.md
+!/reports/benchmark-runs/2026-11-30T-m424-fastapi/results.json
