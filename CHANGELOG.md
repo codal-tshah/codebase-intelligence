@@ -2,6 +2,21 @@
 
 All notable changes. Dates are when the work landed on a branch; versions are not tagged yet.
 
+## Unreleased: Flask Microblog external calibration, M4.2.5 (2026-11-30)
+
+### Added
+- **Microblog ground truth (M4.2.5):** `repos/microblog/assertions.yaml` holds 18 human-reviewed assertions (reviewer `codal-tshah`) for [miguelgrinberg/microblog](https://github.com/miguelgrinberg/microblog) at pin `a975ef64864354867c88e0ed3a17ba7d17dca752` (MIT; equals the tip of `main`, GitHub compare `identical`): 16 required (`must_find`) and 2 optional unsupported (`mb-relationship-user-posts`: `relationship()` has no edge type; `mb-index-renders-template`: Jinja templates have no node type). No negatives: `FK_TO`, `HTTP_CALLS` and `INJECTS` have zero instances, so a negative would pass vacuously.
+- **Third reviewed external run:** run `2026-11-30T-m425-microblog` (`reports/benchmark-runs/2026-11-30T-m425-microblog/report.md`), three external rows in one run. `healthchecks` **passed** 11/11; `full-stack-fastapi-template` **failed** 10/15 (unchanged); `microblog` **failed** 15/16 required (1 failed, 2 optional unsupported, 0 ambiguous); index 0.25s, 34 files, 228 nodes, 454 edges, 1.057 MB. Fixture calibration 9/9. CLI exit 1 is expected while any enabled external has required failures.
+
+### Changed
+- `repos/matrix.yaml`: `microblog` is now `enabled: true`. Enabled externals are `healthchecks`, `full-stack-fastapi-template` and `microblog`.
+
+### Notes
+- The single required failure is real adapter evidence: `mb-fk-post-to-user`. Source `sa.ForeignKey(User.id)` (`app/models.py:293`) is recorded as `foreign_key: 'User.id'` on the Field node but no `FK_TO` edge is emitted (0 graph-wide). Code read, not yet tested by a change: `ci_adapters_django/adapter.py` resolves the target through `tablenames`, which is filled only from an explicit string `__tablename__` or SQLModel `table=True`; Microblog declares no `__tablename__` and uses the class-attribute form. Parser changes are deferred to a separate M5 scope.
+- Flask blueprint prefixes with literal `url_prefix` (`/auth`, `/api`) and function-local alias imports ARE applied, unlike the FastAPI non-literal `settings.API_V1_STR` prefix. This is a two-repository observation, not a proven cause.
+- One Flask app at one commit; not evidence of general Flask or SQLAlchemy accuracy.
+- Doc fix: the FastAPI benchmark report was preserved in `353508d` (`.gitignore` whitelist); earlier wording that it was local or gitignored is corrected.
+
 ## Unreleased: FastAPI full-stack external calibration, M4.2.4 (2026-11-30)
 
 ### Added
@@ -36,7 +51,7 @@ All notable changes. Dates are when the work landed on a branch; versions are no
 - **Docs (M4.2.3 / M4.2.3.1):** Recorded first human-reviewed external benchmark (healthchecks only); aligned `docs/documentation-map.md` and handoff; limitation notes in `docs/ai/testing-and-quality.md`, `docs/GAPS.md`, `docs/product-improvement-roadmap-2026.md`, `docs/DEVELOPMENT_HANDOFF.md`.
 
 ### Notes
-- Fixture calibration passes on all enabled in-repo fixtures. External assertion calibration is proven for **one** reviewed repo (healthchecks); the other five matrix externals are not validated. (Superseded by the M4.2.4 entry above: FastAPI is now a second reviewed external; four externals and three smoke baselines remain disabled.)
+- Fixture calibration passes on all enabled in-repo fixtures. External assertion calibration is proven for **one** reviewed repo (healthchecks); the other five matrix externals are not validated. (Superseded by the M4.2.4 and M4.2.5 entries above: FastAPI and Microblog are now reviewed externals; three externals and three smoke baselines remain disabled.)
 - First pass is not general Django precision, recall, or full nested-`include()` coverage; see assertion document notes and `docs/ai/testing-and-quality.md`.
 - Sampled precision is computed only from manually labeled review exports (no automatic recall from the full graph).
 
