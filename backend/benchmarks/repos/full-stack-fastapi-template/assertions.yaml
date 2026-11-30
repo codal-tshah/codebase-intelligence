@@ -1,7 +1,438 @@
 version: 1
 repo: full-stack-fastapi-template
-reviewer: proposed
-reviewer_status: not_reviewed
-notes: Author must_find assertions from source at matrix commit before enable.
+reviewer: codal-tshah
+reviewer_status: human_reviewed
+notes: |
+  Human reviewed by codal-tshah (all 16 assertions approved as written). Authored for M4.2.4 against matrix pin
+  77e550a73bb49dd2967622c5ed11bf7a49603c93 (fastapi/full-stack-fastapi-template, MIT).
+  Source anchors verified three ways: `git show <pin>:<path>` on the pinned checkout under
+  `$CI_DATA_DIR/sources/benchmarks/full-stack-fastapi-template` (HEAD equals pin; clean tree),
+  the file bytes in the working tree, and the github.com blob pages at the same pin.
 
-assertions: []
+  Ground truth describes what the SOURCE establishes, not what the current graph contains.
+  Several required assertions are expected to FAIL at this pin. Those failures are the
+  deliverable: they are evidence of adapter limitations, not defects in the assertions.
+  Do not weaken them to make the benchmark pass.
+
+  PIN AND PARSER CAVEAT (verified; interpretation only, no assertion depends on it):
+  The pin is a normal commit on master, authored by `latest-changes[bot]`
+  ("Update release notes", 2026-11-16). GitHub's compare API for `master...<pin>` reports
+  status `behind`, `ahead_by: 0`, `behind_by: 2`, with `merge_base_commit.sha` equal to the pin
+  itself, so the pin IS an ancestor of master and is two commits behind the master tip.
+  (A local `git merge-base --is-ancestor` against a `--depth 1` clone answers "no"; that is a
+  false negative caused by the shallow history, not evidence about the commit.)
+
+  `backend/app/api/deps.py` line 36 reads `except InvalidTokenError, ValidationError:`. This is
+  the unparenthesised multi-exception form permitted by PEP 758 on Python 3.14 and later. The
+  repository targets exactly that: `backend/pyproject.toml` sets `requires-python = ">=3.14,<4.0"`
+  and `.python-version` is `3.14`. The source is therefore valid for its declared interpreter.
+  It is NOT parseable by the indexer's CPython 3.12 `ast.parse` path (this runtime is 3.12.7).
+  The indexer handles that deliberately: `ci_parsers.python_parser.parse_python_source` catches
+  the SyntaxError and retries through `parenthesize_bare_except()`, a purpose-built PEP 758
+  rewrite that inserts parentheses without changing line numbers, covered by
+  `backend/packages/parsers/tests/test_py314_syntax.py` ("Files written for newer Pythons must
+  still be analysed by the 3.12 runtime"). Module and Function nodes for deps.py are produced
+  with exact line numbers, so the dependency-injection assertions below are fully testable and
+  their outcomes reflect adapter behaviour rather than a parse failure.
+
+  `backend/app/main.py` line 36 calls `app.frontend("/", directory=FRONTEND_DIR)`. The project
+  depends on `fastapi[standard]>=0.141.1,<1.0.0`; this call was not verified against that
+  version's API surface. Noted as an interpretation caveat only. No assertion in this pack
+  references it.
+
+  ENDPOINT PATH (the central routing claim):
+  Source composes the full path from three places - `API_V1_STR: str = "/api/v1"`
+  (backend/app/core/config.py line 22), `app.include_router(api_router, prefix=settings.API_V1_STR)`
+  (backend/app/main.py line 35), `APIRouter(prefix="/items", tags=["items"])`
+  (backend/app/api/routes/items.py line 10) and `@router.get("/")` (line 13). The mounted path
+  is therefore `/api/v1/items/`. The current graph names the same endpoint `/items`: it applies
+  the router-level prefix but not the application-level `include_router` prefix, and drops the
+  trailing slash. Per review policy the shortened graph spelling is NOT accepted as ground truth,
+  so fsft-endpoint-items-collection-v1 asserts the source-grounded path and is expected to fail.
+  Corroborated through the product tool surface: `GraphTools.trace_endpoint("/items")` returns a
+  full chain, `GraphTools.trace_endpoint("/api/v1/items/")` returns `{"error": "endpoint not found"}`.
+
+  DUPLICATE ENDPOINT NAMES: `/items` resolves to two nodes (GET line 13, POST line 61) and
+  `/items/{id}` to three (GET 48, PUT 75, DELETE 99). Every endpoint locator below therefore
+  carries `path` plus `line`, which `harness.resolve_entity.resolve_entity` uses to disambiguate.
+
+  NEGATIVE ASSERTIONS: none authored. Per review policy a negative is only meaningful when both
+  entities resolve independently and the absence discriminates. The edge types that would make an
+  interesting negative here (FK_TO, HTTP_CALLS) have zero instances in this graph, so a negative
+  would pass vacuously, and `harness.evaluate._eval_negative` maps any inner failure (including
+  unresolved entities) to pass. That is the same limitation already recorded for
+  hc-check-no-direct-fk-user in repos/healthchecks/assertions.yaml.
+
+  UNSUPPORTED: SQLModel `Relationship()` has no representable edge type. `ci_core.models.EdgeType`
+  offers no association/relationship member, and FK_TO would be the wrong claim because
+  `Relationship(back_populates=...)` is an ORM-level navigation property, not a database foreign
+  key. See fsft-relationship-user-items.
+
+assertions:
+
+  # ---------------------------------------------------------------- routing
+
+  - id: fsft-endpoint-items-collection-v1
+    kind: node_exists
+    classification: must_find
+    reviewer_status: human_reviewed
+    spec:
+      entity:
+        type: Endpoint
+        qualified_name: 'app.api.routes.items:GET /api/v1/items/'
+      source_justification:
+        file: backend/app/api/routes/items.py
+        line: 13
+        note: >-
+          '@router.get("/")' on a router declared 'APIRouter(prefix="/items", tags=["items"])'
+          (line 10), included into api_router (backend/app/api/main.py line 10), which is mounted
+          by 'app.include_router(api_router, prefix=settings.API_V1_STR)' (backend/app/main.py
+          line 35) with API_V1_STR = "/api/v1" (backend/app/core/config.py line 22). Full mounted
+          path is /api/v1/items/.
+          Located by qualified_name rather than name: the graph's own Endpoint naming convention is
+          '<module>:<METHOD> <path>' (it emits 'app.api.routes.items:GET /items'), so this asserts
+          that same convention carrying the mounted path the source establishes. qualified_name
+          resolution in harness.resolve_entity is an exact match with no fuzzy fallback, so the
+          outcome is a deterministic not_found rather than a fuzzy ambiguous match.
+
+  - id: fsft-route-get-items-to-read-items
+    kind: edge_exists
+    classification: must_find
+    reviewer_status: human_reviewed
+    spec:
+      source:
+        type: Endpoint
+        name: /items
+        path: backend/app/api/routes/items.py
+        line: 13
+      target:
+        qualified_name: app.api.routes.items.read_items
+      edge:
+        type: ROUTES_TO
+        direction: out
+      source_justification:
+        file: backend/app/api/routes/items.py
+        line: 13
+        note: '@router.get("/", response_model=ItemsPublic) binds the GET collection route to def read_items (line 14).'
+
+  - id: fsft-route-post-items-to-create-item
+    kind: edge_exists
+    classification: must_find
+    reviewer_status: human_reviewed
+    spec:
+      source:
+        type: Endpoint
+        name: /items
+        path: backend/app/api/routes/items.py
+        line: 61
+      target:
+        qualified_name: app.api.routes.items.create_item
+      edge:
+        type: ROUTES_TO
+        direction: out
+      source_justification:
+        file: backend/app/api/routes/items.py
+        line: 61
+        note: >-
+          '@router.post("/", response_model=ItemPublic)' binds def create_item (line 62). Shares the
+          name /items with the GET endpoint at line 13, so this tests HTTP-method-specific
+          resolution: the locator discriminates on line.
+
+  # ------------------------------------------------- dependency injection
+
+  - id: fsft-injects-current-user-to-get-db
+    kind: edge_exists
+    classification: must_find
+    reviewer_status: human_reviewed
+    spec:
+      source:
+        qualified_name: app.api.deps.get_current_user
+      target:
+        qualified_name: app.api.deps.get_db
+      edge:
+        type: INJECTS
+        direction: out
+      source_justification:
+        file: backend/app/api/deps.py
+        line: 30
+        note: >-
+          'def get_current_user(session: SessionDep, token: TokenDep)' where
+          'SessionDep = Annotated[Session, Depends(get_db)]' (line 26). Same-module Annotated
+          dependency alias chain.
+
+  - id: fsft-injects-superuser-to-current-user
+    kind: edge_exists
+    classification: must_find
+    reviewer_status: human_reviewed
+    spec:
+      source:
+        qualified_name: app.api.deps.get_current_active_superuser
+      target:
+        qualified_name: app.api.deps.get_current_user
+      edge:
+        type: INJECTS
+        direction: out
+      source_justification:
+        file: backend/app/api/deps.py
+        line: 52
+        note: >-
+          'def get_current_active_superuser(current_user: CurrentUser)' where
+          'CurrentUser = Annotated[User, Depends(get_current_user)]' (line 49). Second same-module
+          alias link in the chain.
+
+  - id: fsft-injects-read-items-to-get-db
+    kind: edge_exists
+    classification: must_find
+    reviewer_status: human_reviewed
+    spec:
+      source:
+        qualified_name: app.api.routes.items.read_items
+      target:
+        qualified_name: app.api.deps.get_db
+      edge:
+        type: INJECTS
+        direction: out
+      source_justification:
+        file: backend/app/api/routes/items.py
+        line: 15
+        note: >-
+          'def read_items(session: SessionDep, current_user: CurrentUser, ...)' where SessionDep is
+          imported cross-module at line 7 ('from app.api.deps import CurrentUser, SessionDep') and
+          defined as Annotated[Session, Depends(get_db)] in backend/app/api/deps.py line 26. Both
+          endpoints of this edge resolve independently in the graph, so the claim is testable.
+
+  # ------------------------------------------------------------- sqlmodel
+
+  - id: fsft-model-user-detected
+    kind: node_exists
+    classification: must_find
+    reviewer_status: human_reviewed
+    spec:
+      entity:
+        type: Model
+        name: User
+        path: backend/app/models.py
+        line: 51
+      source_justification:
+        file: backend/app/models.py
+        line: 51
+        note: 'class User(UserBase, table=True) - SQLModel table model.'
+
+  - id: fsft-model-item-detected
+    kind: node_exists
+    classification: must_find
+    reviewer_status: human_reviewed
+    spec:
+      entity:
+        type: Model
+        name: Item
+        path: backend/app/models.py
+        line: 87
+      source_justification:
+        file: backend/app/models.py
+        line: 87
+        note: 'class Item(ItemBase, table=True) - SQLModel table model.'
+
+  - id: fsft-fk-item-owner-to-user
+    kind: edge_exists
+    classification: must_find
+    reviewer_status: human_reviewed
+    spec:
+      source:
+        type: Model
+        name: Item
+        path: backend/app/models.py
+        line: 87
+      target:
+        type: Model
+        name: User
+        path: backend/app/models.py
+        line: 51
+      edge:
+        type: FK_TO
+        direction: out
+      source_justification:
+        file: backend/app/models.py
+        line: 90
+        note: >-
+          'owner_id: uuid.UUID = Field(foreign_key="user.id", nullable=False, ondelete="CASCADE")'
+          spanning lines 90-92 on class Item. The literal "user.id" names the User table, declared
+          at line 51. Both Model nodes resolve independently, so the FK claim is testable.
+
+  - id: fsft-relationship-user-items
+    kind: edge_exists
+    classification: optional
+    reviewer_status: human_reviewed
+    unsupported: >-
+      Not representable in the current graph model. ci_core.models.EdgeType has no
+      association/relationship member (CONTAINS, IMPORTS, CALLS, ROUTES_TO, HANDLES, READS_MODEL,
+      WRITES_MODEL, FK_TO, QUERIES, DEPENDS_ON, SUBSCRIBES, MIDDLEWARE, RENDERS, HTTP_CALLS,
+      INJECTS). Asserting FK_TO would be a different and incorrect claim, because
+      Relationship(back_populates=...) is an ORM navigation property rather than a database
+      foreign key. Recorded as a source observation only; excluded from the required denominator.
+    spec:
+      source:
+        type: Model
+        name: User
+        path: backend/app/models.py
+        line: 51
+      target:
+        type: Model
+        name: Item
+        path: backend/app/models.py
+        line: 87
+      edge:
+        type: FK_TO
+        direction: out
+      source_justification:
+        file: backend/app/models.py
+        line: 55
+        note: >-
+          'items: list[Item] = Relationship(back_populates="owner", cascade_delete=True)' on class
+          User, paired with 'owner: User | None = Relationship(back_populates="items")' on class
+          Item at line 93.
+
+  # ----------------------------------------------------------- orm access
+
+  - id: fsft-read-items-reads-item-model
+    kind: edge_exists
+    classification: must_find
+    reviewer_status: human_reviewed
+    spec:
+      source:
+        qualified_name: app.api.routes.items.read_items
+      target:
+        type: Model
+        name: Item
+        path: backend/app/models.py
+        line: 87
+      edge:
+        type: READS_MODEL
+        direction: out
+      source_justification:
+        file: backend/app/api/routes/items.py
+        line: 25
+        note: >-
+          'select(Item).order_by(col(Item.created_at).desc()).offset(skip).limit(limit)' inside
+          read_items (def at line 14); also select_from(Item) at line 22 and the non-superuser
+          branch at lines 29-41.
+
+  - id: fsft-create-item-writes-item-model
+    kind: edge_exists
+    classification: must_find
+    reviewer_status: human_reviewed
+    spec:
+      source:
+        qualified_name: app.api.routes.items.create_item
+      target:
+        type: Model
+        name: Item
+        path: backend/app/models.py
+        line: 87
+      edge:
+        type: WRITES_MODEL
+        direction: out
+      source_justification:
+        file: backend/app/api/routes/items.py
+        line: 68
+        note: >-
+          'item = Item.model_validate(item_in, update={"owner_id": current_user.id})' (line 68)
+          followed by 'session.add(item)' (69) and 'session.commit()' (70) inside create_item
+          (def at line 62). This is an ORM write of the Item model.
+
+  # -------------------------------------------------------------- frontend
+
+  - id: fsft-additem-calls-create-item-sdk
+    kind: edge_exists
+    classification: must_find
+    reviewer_status: human_reviewed
+    spec:
+      source:
+        qualified_name: frontend/src/components/Items/AddItem.tsx:AddItem
+      target:
+        qualified_name: frontend/src/client/sdk.gen.ts:ItemsService.createItem
+      edge:
+        type: CALLS
+        direction: out
+      source_justification:
+        file: frontend/src/components/Items/AddItem.tsx
+        line: 56
+        note: >-
+          'mutationFn: (data: ItemCreate) => ItemsService.createItem({ body: data })' inside the
+          AddItem component (declared line 40); ItemsService imported at line 8 from "@/client".
+          React component to generated-service call across the frontend module boundary.
+
+  - id: fsft-sdk-read-items-http-call
+    kind: edge_exists
+    classification: must_find
+    reviewer_status: human_reviewed
+    spec:
+      source:
+        qualified_name: frontend/src/client/sdk.gen.ts:ItemsService.readItems
+      target_any: true
+      edge:
+        type: HTTP_CALLS
+        direction: out
+      source_justification:
+        file: frontend/src/client/sdk.gen.ts
+        line: 297
+        note: >-
+          'return (options?.client ?? client).get<...>({ responseType: "json", security: [...],
+          url: "/api/v1/items/", ...options })' spanning lines 294-299 of ItemsService.readItems
+          (declared line 293). The method issues an HTTP GET against the literal path
+          /api/v1/items/, which is the mounted path of the read_items endpoint. Stated as
+          target_any because the backend Endpoint node is named /items rather than /api/v1/items/
+          (see fsft-endpoint-items-collection-v1), so a specific target locator could not be
+          tested unambiguously; this asserts only that the generated SDK method is recognised as
+          making an outbound HTTP request at all.
+          TWO INDEPENDENT CAUSES can contribute to the missing end-to-end edge, and this
+          assertion does not distinguish them: (a) the app-level include_router prefix is not
+          applied, so even a detected literal "/api/v1/items/" would not match an Endpoint node
+          named "/items"; and (b) the hey-api generated client shape
+          '(options?.client ?? client).get<...>({ url })' is not recognised as an HTTP call site
+          at all. Evidence for (b) is independent of (a): HTTP_CALLS edges number 0 graph-wide and
+          only 2 http_calls are detected anywhere in the repository, both in
+          frontend/tests/utils/mailpit.ts and both unresolved. Fixing (a) alone would therefore
+          not make this assertion pass.
+
+  # --------------------------------------------------------------- imports
+
+  - id: fsft-import-items-module-to-deps
+    kind: edge_exists
+    classification: must_find
+    reviewer_status: human_reviewed
+    spec:
+      source:
+        type: Module
+        qualified_name: app.api.routes.items
+      target:
+        type: Module
+        qualified_name: app.api.deps
+      edge:
+        type: IMPORTS
+        direction: out
+      source_justification:
+        file: backend/app/api/routes/items.py
+        line: 7
+        note: 'from app.api.deps import CurrentUser, SessionDep - Python intra-package module import.'
+
+  - id: fsft-import-frontend-items-to-client
+    kind: edge_exists
+    classification: must_find
+    reviewer_status: human_reviewed
+    spec:
+      source:
+        type: Module
+        qualified_name: frontend/src/routes/_layout/items.tsx
+      target:
+        type: Module
+        qualified_name: frontend/src/client/index.ts
+      edge:
+        type: IMPORTS
+        direction: out
+      source_justification:
+        file: frontend/src/routes/_layout/items.tsx
+        line: 6
+        note: >-
+          'import { ItemsService } from "@/client"' - TypeScript import resolved through the
+          "@/*" path alias to frontend/src/client/index.ts.

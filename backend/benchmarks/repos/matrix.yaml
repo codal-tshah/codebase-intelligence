@@ -175,7 +175,7 @@ repos:
 
   - slug: full-stack-fastapi-template
     kind: external
-    enabled: false
+    enabled: true
     tier: initial
     url: https://github.com/fastapi/full-stack-fastapi-template
     commit: 77e550a73bb49dd2967622c5ed11bf7a49603c93  # pragma: allowlist secret
@@ -185,6 +185,16 @@ repos:
     categories: [full_stack, cross_stack]
     size_class: small
     assertions: repos/full-stack-fastapi-template/assertions.yaml
+    notes: >-
+      Enabled after human review (reviewer codal-tshah) of 16 source-grounded assertions: 15
+      required (must_find) plus 1 optional unsupported (Relationship() has no edge type).
+      Expected result is 10/15 required passed; the 5 required failures are honest adapter-gap
+      evidence (app-level include_router prefix, cross-module Annotated INJECTS, SQLModel
+      FK_TO, ORM WRITES_MODEL, hey-api HTTP_CALLS) and a failed calibration is a valid result.
+      Pin is on master lineage (GitHub compare: behind_by 2, merge base equals the pin). The
+      repo targets Python 3.14; deps.py uses PEP 758 `except A, B:`, which the 3.12 indexer
+      handles via the parenthesize_bare_except rewrite. Narrow calibration of one template at
+      one commit; not evidence of general FastAPI or SQLModel accuracy.
 
   - slug: microblog
     kind: external
