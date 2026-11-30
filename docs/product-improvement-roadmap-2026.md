@@ -64,7 +64,7 @@ Details: [parsing-and-graphs.md](../research_notes/Code%20intelligence%20market%
 |------|---------|------------|---------------------|
 | Edge provenance labels in UI/MCP | Agents stop treating guesses as facts | M | **Done** 2026-11-24 — shared `evidence` tier + HTTP `match_variant`; re-index for full linker metadata on old graphs |
 | Fixtures for partial claims | README matches reality | M | **Done** (2026-11-24): five fixtures under `benchmarks/fixtures/`; extend with real OSS clones over time |
-| Benchmark harness (M4) | Measure graph correctness, not index-only smoke | M | **Partial** (2026-11-27): fixture calibration (M4.1); first **human-reviewed external** pass on **healthchecks** only — 11/11 required at pin `c1039ad23395162c5e2f17d324d8ccdaa60a1d14`, report `reports/benchmark-runs/2026-11-27T124237Z/report.md`. Five other externals remain disabled; not a whole-matrix validation. See [documentation-map.md](documentation-map.md#benchmark-harness-where-it-is-documented). |
+| Benchmark harness (M4) | Measure graph correctness, not index-only smoke | M | **Partial** (2026-11-27): fixture calibration (M4.1); first **human-reviewed external** pass on **healthchecks** only — 11/11 required at pin `c1039ad23395162c5e2f17d324d8ccdaa60a1d14`, report `reports/benchmark-runs/2026-11-27T124237Z/report.md`. Second reviewed external (M4.2.4, 2026-11-30): **full-stack-fastapi-template**, **10/15** required passed (status `failed`, honest adapter-gap evidence), report `reports/benchmark-runs/2026-11-30T-m424-fastapi/report.md`. Four other externals and three smoke baselines remain disabled; not a whole-matrix validation. See [documentation-map.md](documentation-map.md#benchmark-harness-where-it-is-documented). |
 
 **M4.2 external milestones**
 
@@ -75,8 +75,9 @@ Details: [parsing-and-graphs.md](../research_notes/Code%20intelligence%20market%
 | M4.2.2 Healthchecks reviewed + first external assertion calibration (11/11 required) | **Done** (2026-11-27) |
 | M4.2.3 Document first reviewed external benchmark | **Done** (2026-11-27, docs only) |
 | M4.2.3.1 Documentation consistency (`documentation-map.md`, handoff) | **Done** (2026-11-27, docs only) |
+| M4.2.4 FastAPI full-stack external validation (16 reviewed assertions, 10/15 required passed) | **Done** (2026-11-30); failures are expected adapter gaps for a separate M5 scope |
 
-**Sensible next step:** pick a **second** external repository only after deciding which adapter or framework coverage should be validated next (for example FastAPI full-stack, Next commerce, or Starlette). Do not enable another matrix entry by default.
+**Sensible next step:** M5 parser work for the FastAPI gaps listed in [GAPS.md](GAPS.md) (mount prefix first), then re-run `--external` against the same pin to measure the change. Pick a **third** external only after deciding which adapter or framework coverage to validate next (for example Next commerce or Starlette). Do not enable another matrix entry by default.
 
 ### P1 — reliability (some done this pass)
 

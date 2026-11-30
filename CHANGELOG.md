@@ -2,6 +2,20 @@
 
 All notable changes. Dates are when the work landed on a branch; versions are not tagged yet.
 
+## Unreleased: FastAPI full-stack external calibration, M4.2.4 (2026-11-30)
+
+### Added
+- **FastAPI ground truth (M4.2.4):** `repos/full-stack-fastapi-template/assertions.yaml` holds 16 human-reviewed assertions (reviewer `codal-tshah`) for [fastapi/full-stack-fastapi-template](https://github.com/fastapi/full-stack-fastapi-template) at pin `77e550a73bb49dd2967622c5ed11bf7a49603c93`: 15 required (`must_find`) and 1 optional unsupported (`fsft-relationship-user-items`, `Relationship()` has no edge type). No negative assertions: `FK_TO` and `HTTP_CALLS` have zero instances, so a negative would pass vacuously.
+- **Second reviewed external run:** run `2026-11-30T-m424-fastapi` (`reports/benchmark-runs/2026-11-30T-m424-fastapi/report.md`): `full-stack-fastapi-template` status **failed**, **10/15** required passed, 5 failed; index 0.78s, 151 files, 635 nodes, 1864 edges. Healthchecks in the same run: **11/11** required, unchanged. Fixture calibration: 9/9 repos pass.
+
+### Changed
+- `repos/matrix.yaml`: `full-stack-fastapi-template` is now `enabled: true` (the only entry flipped). Enabled externals are now `healthchecks` and `full-stack-fastapi-template`.
+
+### Notes
+- A failed calibration is a valid result. The 5 required failures are adapter-gap evidence, not weakened or removed: app-level `include_router(prefix=...)` not applied (graph names the endpoint `/items`, source mounts `/api/v1/items/`); cross-module `Annotated` `INJECTS` missing; SQLModel `Field(foreign_key=...)` gives no `FK_TO` (0 graph-wide); `create_item` has no `WRITES_MODEL`; generated hey-api client calls give no `HTTP_CALLS` (0 graph-wide). Parser changes are deferred to a separate M5 scope.
+- `ci_core/insights.py` (api-flow step text) says mount prefixes (`include_router`, `app.use`) "are already applied". For this repo that is not true: the graph does not apply the `prefix=settings.API_V1_STR` mount prefix. Not changed in M4.2.4 (no code changes in this milestone).
+- One template at one commit; not evidence of general FastAPI, SQLModel or React accuracy. Pin is on master lineage (GitHub compare: behind by 2). The repo targets Python 3.14 and uses PEP 758 `except A, B:` in `deps.py`; the 3.12 indexer recovers it via `parenthesize_bare_except`.
+
 ## Unreleased: benchmark harness M4.1 to M4.2.3 (2026-11-24 to 2026-11-27)
 
 ### Added
@@ -22,7 +36,7 @@ All notable changes. Dates are when the work landed on a branch; versions are no
 - **Docs (M4.2.3 / M4.2.3.1):** Recorded first human-reviewed external benchmark (healthchecks only); aligned `docs/documentation-map.md` and handoff; limitation notes in `docs/ai/testing-and-quality.md`, `docs/GAPS.md`, `docs/product-improvement-roadmap-2026.md`, `docs/DEVELOPMENT_HANDOFF.md`.
 
 ### Notes
-- Fixture calibration passes on all enabled in-repo fixtures. External assertion calibration is proven for **one** reviewed repo (healthchecks); the other five matrix externals are not validated.
+- Fixture calibration passes on all enabled in-repo fixtures. External assertion calibration is proven for **one** reviewed repo (healthchecks); the other five matrix externals are not validated. (Superseded by the M4.2.4 entry above: FastAPI is now a second reviewed external; four externals and three smoke baselines remain disabled.)
 - First pass is not general Django precision, recall, or full nested-`include()` coverage; see assertion document notes and `docs/ai/testing-and-quality.md`.
 - Sampled precision is computed only from manually labeled review exports (no automatic recall from the full graph).
 

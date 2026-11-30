@@ -1,6 +1,6 @@
 # Development handoff
 
-*Updated 2026-11-27 for M4.2.3 / M4.2.3.1 (first human-reviewed external benchmark documented and doc map aligned). Earlier draft 2026-11-24; a human must read and edit before relying on it.*
+*Updated 2026-11-30 for M4.2.4 (FastAPI full-stack external validation; second human-reviewed external, 10/15 required passed). Earlier update 2026-11-27 for M4.2.3 / M4.2.3.1. Earlier draft 2026-11-24; a human must read and edit before relying on it.*
 
 **About this file:** Intentionally added as `docs/DEVELOPMENT_HANDOFF.md` (session continuity). There is no other `*HANDOFF*` path in the repo; it is not a duplicate of `docs/onboarding.md` or `docs/ai/README.md`. Listed in [documentation-map.md](documentation-map.md) under session handoff; remains untracked until an operator chooses to commit it.
 
@@ -48,8 +48,8 @@ Legend: **[Verified]** = checked against the repo or a command run during this h
 **Benchmark harness M4.1 to M4.2.3 [Verified; committed in `8b7acdb` and `a043935`]:**
 
 - Manifest `backend/benchmarks/repos/matrix.yaml`, per-repo `assertions.yaml`, harness package `backend/benchmarks/harness/`, CLIs `benchmark_assert.py`, `benchmark_run.py`, `benchmark_clone.py`, `benchmark_verify_licenses.py`, run output under `reports/benchmark-runs/`.
-- **M4.2 milestones:** M4.2.0 readiness audit done; M4.2.1 external execution done; M4.2.2 first **human-reviewed external** calibration on **healthchecks/healthchecks** at pin `c1039ad23395162c5e2f17d324d8ccdaa60a1d14` — run `2026-11-27T124237Z`, report `reports/benchmark-runs/2026-11-27T124237Z/report.md`, **11/11** required assertions passed, index ~3.5s, 4192 nodes, 9197 edges; one optional assertion unsupported (excluded from required set). M4.2.3 documents this pass (docs-only).
-- **Only `healthchecks` is enabled among externals;** the other five external matrix entries stay disabled. This is not whole-matrix validation; nested Django `include()` and the negative ping-route assertion limits are documented in `docs/ai/testing-and-quality.md` and `repos/healthchecks/assertions.yaml` notes.
+- **M4.2 milestones:** M4.2.0 readiness audit done; M4.2.1 external execution done; M4.2.2 first **human-reviewed external** calibration on **healthchecks/healthchecks** at pin `c1039ad23395162c5e2f17d324d8ccdaa60a1d14` — run `2026-11-27T124237Z`, report `reports/benchmark-runs/2026-11-27T124237Z/report.md`, **11/11** required assertions passed, index ~3.5s, 4192 nodes, 9197 edges; one optional assertion unsupported (excluded from required set). M4.2.3 documents this pass (docs-only). **M4.2.4 (2026-11-30):** second human-reviewed external, **fastapi/full-stack-fastapi-template** at pin `77e550a73bb49dd2967622c5ed11bf7a49603c93` (master lineage, 2 commits behind tip; repo targets Python 3.14, `deps.py` uses PEP 758 `except A, B:`, recovered by the 3.12 indexer). Run `2026-11-30T-m424-fastapi`, report `reports/benchmark-runs/2026-11-30T-m424-fastapi/report.md` (gitignored, uncommitted unless you approve preserving it): status **failed**, **10/15** required passed, 5 failed, 1 optional unsupported; index 0.78s, 151 files, 635 nodes, 1864 edges. Healthchecks in the same run stayed **11/11**; 9/9 fixtures pass. The 5 failures are adapter gaps, not weakened (see `docs/GAPS.md`): mount prefix, cross-module `Annotated` `INJECTS`, SQLModel `FK_TO`, `WRITES_MODEL` on `create_item`, hey-api `HTTP_CALLS`. `ci_core/insights.py` api-flow text claims mount prefixes "are already applied", which is false here; unchanged because M4.2.4 made no code changes.
+- **Only `healthchecks` and `full-stack-fastapi-template` are enabled among externals;** the other four external entries (and three smoke baselines) stay disabled. This is not whole-matrix validation; nested Django `include()` and the negative ping-route assertion limits are documented in `docs/ai/testing-and-quality.md` and `repos/healthchecks/assertions.yaml` notes.
 
 ## 3. Technical decisions
 
@@ -127,7 +127,7 @@ Recommended sequence:
 
 1. Commits 1 to 3 are done (`8b7acdb` harness, `a043935` healthchecks, then the docs commit). Remaining: optional commit 4 with only `reports/benchmark-runs/2026-11-27T124237Z/report.md` and `results.json`, plus an optional `.gitignore` rule for scratch runs; decide whether to delete the other run folders. Re-run the 6 live license tests when the network is stable. Ask the user before each `git commit`.
 2. Run `npm run build` and Playwright E2E.
-3. **M4.2+:** healthchecks first external calibration is done (section 2); M4.2.3 and M4.2.3.1 documentation are done. Next: choose a **second** external only after deciding which adapter or framework gap to validate; review assertions, then enable **that single** matrix entry and run `benchmark_run.py --external` (do not batch-enable the five remaining externals).
+3. **M4.2+:** healthchecks first external calibration is done (section 2); M4.2.3 and M4.2.3.1 documentation are done. The second external (FastAPI full-stack) is done (M4.2.4). Next: M5 parser work for the FastAPI gaps, then re-run `--external` on the same pin; choose a **third** external only after deciding which gap to validate, review assertions, then enable **that single** entry (do not batch-enable the four remaining externals).
 4. PVA acceptance: restart `ci serve` (ask the user first), full re-index of the PVA project, check every sidebar view at `http://localhost:5173/#/p=<project-id>&v=<view>` against the acceptance list in the plan (no test modules in Integrations by default, ETL/scripts/ots as packages, ER types without trailing `]`, `/v1/comps` guard column non-empty).
 5. Backlog from `docs/GAPS.md` and `docs/product-improvement-roadmap-2026.md`.
 
@@ -149,7 +149,7 @@ Recommended sequence:
 
 Run `git status --short` and `git log --oneline -5` locally; trust their output over this section.
 
-- Branch `FR-9`. Benchmark commits `8b7acdb` and `a043935`, followed by the docs commit that contains this file.
+- Branch `FR-9`. Benchmark commits `8b7acdb` and `a043935`, followed by the docs commit and `49dcf23` (preserved healthchecks report). M4.2.4 changes (FastAPI assertions, matrix enablement, docs) are working-tree changes until the user approves each commit.
 - Expected after the docs commit: no tracked modifications; only `reports/benchmark-runs/` untracked (see section 4).
 - **Important:** confirm with the user before deleting any run folder under `reports/benchmark-runs/`.
 
@@ -161,9 +161,9 @@ Start here:
 2. Run `git status` and `git log --oneline -5`. Confirm you are on `FR-9` and that the working tree still matches section 8.
 3. Inspect, in order: `backend/benchmarks/repos/matrix.yaml`, `backend/benchmarks/harness/` (`evaluate.py`, `assertion_policy.py`, `run_repo.py`, `checkout.py`), `backend/benchmarks/benchmark_run.py`, then `backend/packages/core/tests/test_harness_m421.py`.
 
-**Current state:** M4.2.2 first external assertion calibration passed on healthchecks (`2026-11-27T124237Z`, 11/11 required). M4.2.3 and M4.2.3.1 document that pass across `CHANGELOG.md`, `docs/GAPS.md`, `docs/ai/testing-and-quality.md`, `docs/product-improvement-roadmap-2026.md`, `docs/documentation-map.md`, and this handoff. Harness commit and gate status may still lag (see section 4 to 5).
+**Current state:** M4.2.2 first external assertion calibration passed on healthchecks (`2026-11-27T124237Z`, 11/11 required). M4.2.4 added FastAPI full-stack (`2026-11-30T-m424-fastapi`, 10/15 required, status `failed` by design). M4.2.3 and M4.2.3.1 document that pass across `CHANGELOG.md`, `docs/GAPS.md`, `docs/ai/testing-and-quality.md`, `docs/product-improvement-roadmap-2026.md`, `docs/documentation-map.md`, and this handoff. Harness commit and gate status may still lag (see section 4 to 5).
 
-**Continue with:** execute the section 6 step 1 commit plan if the harness is still uncommitted (M4.2.3 docs are already done); then section 6 step 2 (frontend build and E2E); then plan the second external repo (section 6 step 3). Ask the user before committing, before restarting `ci serve`, and before enabling another matrix external.
+**Continue with:** execute the section 6 step 1 commit plan if the harness is still uncommitted (M4.2.3 docs are already done); then section 6 step 2 (frontend build and E2E); then M5 FastAPI parser work (section 6 step 3). Ask the user before committing, before restarting `ci serve`, and before enabling another matrix external.
 
 **Verify before changing anything:** rerun the section 5 commands with `git` on PATH and confirm the same results (360 tests, 0 failures; formatter clean). Check that `ADAPTER_VERSION` is still `"6"`. Confirm whether the PVA acceptance pass was done by the user in the meantime.
 
