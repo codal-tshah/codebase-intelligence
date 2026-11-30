@@ -11,6 +11,7 @@ about it without re-reading source.
 from __future__ import annotations
 
 import ast
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -46,7 +47,7 @@ from ci_parsers import (
     structural_fingerprint,
 )
 
-ADAPTER_VERSION = "6"
+ADAPTER_VERSION = "7"
 
 RELATION_FIELDS = {"ForeignKey", "OneToOneField", "ManyToManyField"}
 FIELD_KWARGS = ("max_length", "null", "blank", "unique", "primary_key", "db_index", "related_name", "on_delete")
@@ -181,6 +182,10 @@ class _Analyzer:
         self.files = files
         self.frameworks: set[str] = set()
         self.tablenames: dict[str, str] = {}  # sqlalchemy __tablename__ -> model qn
+        self.ambiguous_tables: set[str] = set()  # table names claimed by >1 model: never FK targets
+        self.implicit_tables: dict[str, str] = {}  # Flask-SQLAlchemy snake_case name -> model qn
+        self._str_consts: dict[tuple[str, str], str] | None = None  # (module, NAME) -> "literal"
+        self._instances: dict[tuple[str, str], str] = {}  # (module, name) -> class qn for `name = Class()`
         self.web_apps: dict[tuple[str, str], dict[str, Any]] = {}
         self.web_mounts: dict[tuple[str, str], list[tuple[tuple[str, str] | None, str]]] = {}
         self.nodes: dict[str, NodeRecord] = {}
@@ -578,11 +583,43 @@ class _Analyzer:
                 inherited = any(b in self.model_qns for b in self.class_bases.get(qn, []))
                 table = _sqlalchemy_table(sym)
                 if table:
+                    if self.tablenames.get(table, qn) != qn:
+                        self.ambiguous_tables.add(table)
                     self.tablenames[table] = qn
                     self.frameworks.add("sqlalchemy")
                 if direct or inherited or table:
                     self.model_qns.add(qn)
                     changed = True
+        self._collect_implicit_tables()
+
+    def _collect_implicit_tables(self) -> None:
+        """Flask-SQLAlchemy names a table after its class (``PostComment`` -> ``post_comment``) when
+        the model derives from ``db.Model`` and sets no ``__tablename__``. Only unambiguous names count."""
+        seen: dict[str, list[str]] = {}
+        for qn in self.model_qns:
+            sym = self.sym_info[qn]
+            if _sqlalchemy_table(sym) or not any(_is_flask_sqla_base(b) for b in sym.bases):
+                continue
+            seen.setdefault(_snake_case(sym.name), []).append(qn)
+        self.implicit_tables = {t: qns[0] for t, qns in seen.items() if len(qns) == 1}
+
+    def _fk_target(self, mod: _Module, expr: ast.AST) -> str | None:
+        """Model qn a SQLAlchemy/SQLModel foreign-key reference points at, or None if unresolved or
+        ambiguous. Accepts ``"user.id"`` / ``"user"`` (table name) and ``User.id`` (class attribute)."""
+        if isinstance(expr, ast.Constant):
+            if not isinstance(expr.value, str) or not expr.value:
+                return None
+            table = expr.value.split(".")[0]
+            if table in self.ambiguous_tables:
+                return None
+            return self.tablenames.get(table) or self.implicit_tables.get(table)
+        dotted = dotted_name(expr)
+        if not dotted or "." not in dotted:
+            return None
+        hit = self.resolve(mod.pr, dotted)
+        if hit and hit[0] in self.model_qns and len(hit[1]) == 1:
+            return hit[0]
+        return None
 
     def _emit_symbol(self, mod: _Module, sym: SymbolInfo, settings_mw: set[str]) -> None:
         sid = self.symbols[sym.qualified_name]
@@ -824,12 +861,19 @@ class _Analyzer:
                             props[kw.arg] = dotted_name(kw.value) or "…"
                 fid = stable_node_id(self.pid, "field", model_id, fname)
                 target_id = self._relation_target(value, qn, mod) if ftype in RELATION_FIELDS else None
+                if ftype == "Field":  # SQLModel: Field(foreign_key="user.id"); not the Django path
+                    fk_kw = next((kw for kw in value.keywords if kw.arg == "foreign_key"), None)
+                    fk_qn = self._fk_target(mod, fk_kw.value) if fk_kw else None
+                    if fk_qn and fk_qn != qn:
+                        target_id = self.symbols[fk_qn]
+                        props["foreign_key"] = fk_kw.value.value if isinstance(fk_kw.value, ast.Constant) else ""
                 if target_id:
                     props["relation_to"] = self.nodes[target_id].name
                     props["relation"] = {
                         "ForeignKey": "many-to-one",
                         "OneToOneField": "one-to-one",
                         "ManyToManyField": "many-to-many",
+                        "Field": "many-to-one",
                     }[ftype]
                 props["summary"] = f"{ftype}" + (f" → {props['relation_to']}" if target_id else "")
                 self._add_node(
@@ -1358,7 +1402,7 @@ class _Analyzer:
                     continue
                 self.web_apps[(mod.name, target)] = {
                     "framework": framework,
-                    "prefix": _kw_str(value, "prefix", "url_prefix") or "",
+                    "prefix": self._kw_prefix(mod, value, "prefix", "url_prefix"),
                     "line": stmt.lineno,
                     "factory": factory,
                 }
@@ -1377,7 +1421,98 @@ class _Analyzer:
                 if child is None:
                     continue
                 parent = self._web_ref(mod, dotted_name(node.func.value))
-                self.web_mounts.setdefault(child, []).append((parent, _kw_str(node, "prefix", "url_prefix") or ""))
+                self.web_mounts.setdefault(child, []).append(
+                    (parent, self._kw_prefix(mod, node, "prefix", "url_prefix"))
+                )
+
+    # ---- deterministic string-constant resolution (router/mount prefixes) ----
+
+    def _collect_str_consts(self) -> dict[tuple[str, str], str]:
+        """Module-level ``NAME = "lit"`` and class-level ``attr: str = "lit"`` defaults, plus
+        ``name = Class()`` instances. Nothing is evaluated: only literals and direct class calls."""
+        if self._str_consts is not None:
+            return self._str_consts
+        consts: dict[tuple[str, str], str] = {}
+        for mod in self.modules.values():
+            tree = mod.pr.tree
+            if tree is None or mod.role == "migration":
+                continue
+            for stmt in tree.body:
+                name, value = _simple_assign(stmt)
+                if name is None or value is None:
+                    continue
+                if isinstance(value, ast.Constant) and isinstance(value.value, str):
+                    consts[(mod.name, name)] = value.value
+                elif isinstance(value, ast.Call):
+                    hit = self.resolve(mod.pr, dotted_name(value.func) or "")
+                    if hit and not hit[1] and self.sym_info.get(hit[0]) and self.sym_info[hit[0]].kind == "class":
+                        self._instances[(mod.name, name)] = hit[0]
+        for qn, sym in self.sym_info.items():
+            if sym.kind != "class" or not isinstance(sym.node, ast.ClassDef):
+                continue
+            for stmt in sym.node.body:
+                name, value = _simple_assign(stmt)
+                if name and isinstance(value, ast.Constant) and isinstance(value.value, str):
+                    consts[(qn, name)] = value.value
+        self._str_consts = consts
+        return consts
+
+    def _class_const(self, class_qn: str, attr: str, depth: int = 0) -> str | None:
+        consts = self._collect_str_consts()
+        if (class_qn, attr) in consts:
+            return consts[(class_qn, attr)]
+        if depth > 5:
+            return None
+        for base in self.class_bases.get(class_qn, []):
+            hit = self._class_const(base, attr, depth + 1)
+            if hit is not None:
+                return hit
+        return None
+
+    def _const_str(self, mod: _Module, node: ast.AST) -> str | None:
+        """Value of a string literal, or of a dotted reference that statically leads to one:
+        ``CONST``, ``pkg.mod.CONST``, ``Class.ATTR`` or ``instance.ATTR`` (``instance = Class()``).
+        ``None`` when anything is dynamic, so callers keep their existing behaviour."""
+        if isinstance(node, ast.Constant):
+            return node.value if isinstance(node.value, str) else None
+        dotted = dotted_name(node)
+        if not dotted or isinstance(node, ast.Call):
+            return None
+        consts = self._collect_str_consts()
+        parts = dotted.split(".")
+        if len(parts) == 1 and (mod.name, parts[0]) in consts:
+            return consts[(mod.name, parts[0])]
+        if len(parts) == 2 and (mod.name, parts[0]) in self._instances:
+            return self._class_const(self._instances[(mod.name, parts[0])], parts[1])
+        hit = self.resolve(mod.pr, dotted)
+        if hit:  # a class: Class.ATTR
+            sym_qn, rest = hit
+            if len(rest) == 1 and self.sym_info.get(sym_qn) and self.sym_info[sym_qn].kind == "class":
+                return self._class_const(sym_qn, rest[0])
+        head, _, rest_path = dotted.partition(".")
+        target = mod.pr.aliases.get(head)
+        if not target:
+            return None
+        full = f"{target}.{rest_path}" if rest_path else target
+        for _ in range(4):
+            owner_name, _, tail = full.rpartition(".")
+            if (owner_name, tail) in consts:
+                return consts[(owner_name, tail)]
+            owner_mod, _, attr = owner_name.rpartition(".")
+            if (owner_mod, attr) in self._instances:  # module.instance.ATTR
+                return self._class_const(self._instances[(owner_mod, attr)], tail)
+            owner = self.modules.get(owner_name)
+            if owner and tail in owner.pr.aliases and owner.pr.aliases[tail] != full:
+                full = owner.pr.aliases[tail]  # re-exported through a package __init__
+                continue
+            break
+        return None
+
+    def _kw_prefix(self, mod: _Module, call: ast.Call, *names: str) -> str:
+        for kw in call.keywords:
+            if kw.arg in names:
+                return self._const_str(mod, kw.value) or ""
+        return ""
 
     def _web_ref(self, mod: _Module, dotted: str | None) -> tuple[str, str] | None:
         """Resolve `router`, `users.router`, or an imported name to a (module, variable) app key."""
@@ -1639,8 +1774,7 @@ class _Analyzer:
         for sub in ast.walk(value):
             if isinstance(sub, ast.Call) and (dotted_name(sub.func) or "").split(".")[-1] == "ForeignKey" and sub.args:
                 ref = _const_arg(sub, 0) or dotted_name(sub.args[0]) or ""
-                table = ref.split(".")[0]
-                target_qn = self.tablenames.get(table)
+                target_qn = self._fk_target(mod, sub.args[0])
                 relation = "many-to-one"
                 props["foreign_key"] = ref
                 break
@@ -1835,6 +1969,24 @@ def _const_arg(call: ast.Call, index: int) -> str | None:
     ):
         return call.args[index].value
     return None
+
+
+def _simple_assign(stmt: ast.stmt) -> tuple[str | None, ast.expr | None]:
+    if isinstance(stmt, ast.Assign) and len(stmt.targets) == 1 and isinstance(stmt.targets[0], ast.Name):
+        return stmt.targets[0].id, stmt.value
+    if isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name) and stmt.value is not None:
+        return stmt.target.id, stmt.value
+    return None, None
+
+
+def _snake_case(name: str) -> str:
+    return re.sub(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])", "_", name).lower()
+
+
+def _is_flask_sqla_base(base: str) -> bool:
+    """``db.Model`` (Flask-SQLAlchemy); excludes Django's ``models.Model``."""
+    head, _, tail = base.rpartition(".")
+    return tail == "Model" and bool(head) and head.split(".")[0] not in ("models", "django")
 
 
 def _kw_str(call: ast.Call, *names: str) -> str | None:

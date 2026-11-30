@@ -442,7 +442,7 @@ def build_tour(index: GraphIndex, *, max_nodes_per_step: int = 8) -> list[dict[s
         "api-flow",
         "Django tries each `urlpatterns` entry top to bottom and uses the first match."
         if is_django
-        else "Routes are registered with decorators or router calls; mount prefixes (include_router, app.use) are already applied.",
+        else "Routes are registered with decorators or router calls; mount prefixes (include_router, register_blueprint, app.use) are applied when they are literals or statically traceable constants.",
     )
 
     views = [
