@@ -55,3 +55,7 @@ docs/ui-review/fr3/**/pva-*
 /reports/benchmark-runs/2026-12-01T-m51-recalibration/*
 !/reports/benchmark-runs/2026-12-01T-m51-recalibration/report.md
 !/reports/benchmark-runs/2026-12-01T-m51-recalibration/results.json
+!/reports/benchmark-runs/2026-12-01T-m5-recalibration/
+/reports/benchmark-runs/2026-12-01T-m5-recalibration/*
+!/reports/benchmark-runs/2026-12-01T-m5-recalibration/report.md
+!/reports/benchmark-runs/2026-12-01T-m5-recalibration/results.json

@@ -2,6 +2,20 @@
 
 All notable changes. Dates are when the work landed on a branch; versions are not tagged yet.
 
+## Unreleased: M5 parser validation — DI, ORM writes, hey-api HTTP, harness line (2026-12-01)
+
+### Added
+- **Cross-module FastAPI DI:** Module-level `Annotated[..., Depends(...)]` aliases imported into route modules produce `INJECTS` edges on handlers (`ADAPTER_VERSION` `"8"`).
+- **`WRITES_MODEL` for SQLAlchemy session writes:** `session.add` / `session.delete` on ORM instances in route handlers link to the model node.
+- **hey-api / options-object HTTP calls:** TypeScript analyzer recognises `client.get({ url: ... })` and `(options?.client ?? client).get({ url })` as HTTP call sites.
+- **Harness:** `resolve_endpoint` filters candidates by assertion `line` when present.
+
+### Changed
+- Recalibration run `2026-12-01T-m5-recalibration` (same matrix pins, assertions unchanged): `healthchecks` **11/11**, `microblog` **16/16**, `full-stack-fastapi-template` **14/15** (only `fsft-endpoint-items-collection-v1` fails on trailing-slash ground truth). Fixture calibration 9/9. `benchmark_run.py --external` exit **1** while FastAPI has that required failure.
+
+### Notes
+- `fsft-relationship-user-items` stays **optional unsupported** (no ORM navigation edge type). Trailing-slash endpoint naming is documented in [GAPS.md](docs/GAPS.md); changing `_join_route` strip behaviour is out of scope without fixture review.
+
 ## Unreleased: Parser accuracy, router prefixes and foreign keys, M5.1 (2026-12-01)
 
 ### Fixed

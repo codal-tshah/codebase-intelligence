@@ -1,6 +1,6 @@
 # Development handoff
 
-*Updated 2026-12-01 for M5.1 (adapter v7: mount prefixes from constants, `FK_TO` for `ForeignKey(Model.id)` and SQLModel; recalibration microblog 16/16, FastAPI 9/15 with two locator-drift failures). Earlier updates: 2026-11-30 M4.2.5 (Microblog, 15/16); 2026-11-30 M4.2.4 (FastAPI, 10/15); 2026-11-27 for M4.2.3 / M4.2.3.1. Earlier draft 2026-11-24; a human must read and edit before relying on it.*
+*Updated 2026-12-01 for M5 completion recalibration (adapter v8 cross-module `INJECTS`, `WRITES_MODEL`, hey-api HTTP parsing, harness endpoint `line`; FastAPI 14/15, HC 11/11, microblog 16/16). Earlier same day: M5.1 adapter v7. Earlier: 2026-11-30 M4.2.5 / M4.2.4; 2026-11-27 M4.2.3. A human must read and edit before relying on it.*
 
 **About this file:** Intentionally added as `docs/DEVELOPMENT_HANDOFF.md` (session continuity). There is no other `*HANDOFF*` path in the repo; it is not a duplicate of `docs/onboarding.md` or `docs/ai/README.md`. Listed in [documentation-map.md](documentation-map.md) under session handoff; remains untracked until an operator chooses to commit it.
 
@@ -127,7 +127,7 @@ Recommended sequence:
 
 1. Commits 1 to 3 are done (`8b7acdb` harness, `a043935` healthchecks, then the docs commit). Remaining: optional commit 4 with only `reports/benchmark-runs/2026-11-27T124237Z/report.md` and `results.json`, plus an optional `.gitignore` rule for scratch runs; decide whether to delete the other run folders. Re-run the 6 live license tests when the network is stable. Ask the user before each `git commit`.
 2. Run `npm run build` and Playwright E2E.
-3. **M5.1** is done in the working tree (see `CHANGELOG.md`); M5.1b realigned the two FastAPI route locators to `/api/v1/items` (FastAPI 11/15). **M4.2+:** healthchecks first external calibration is done (section 2); M4.2.3 and M4.2.3.1 documentation are done. The second and third externals (FastAPI M4.2.4, Microblog M4.2.5) are done. Next: M5 parser work for the FastAPI and Flask/SQLAlchemy gaps (see `docs/GAPS.md`), then re-run `--external` on the same pins; choose a **fourth** external only after deciding which gap to validate, review assertions, then enable **that single** entry (do not batch-enable the three remaining externals).
+3. **M5** targeted parser work is done on `FR-10` (see `reports/handoffs/FR-10_M5_completion_handoff.md`, run `2026-12-01T-m5-recalibration`). Remaining FastAPI gap: trailing-slash endpoint naming (`fsft-endpoint-items-collection-v1`); optional `Relationship()` edge type deferred. **M4.2+:** three reviewed externals enabled; do not enable a fourth without review.
 4. PVA acceptance: restart `ci serve` (ask the user first), full re-index of the PVA project, check every sidebar view at `http://localhost:5173/#/p=<project-id>&v=<view>` against the acceptance list in the plan (no test modules in Integrations by default, ETL/scripts/ots as packages, ER types without trailing `]`, `/v1/comps` guard column non-empty).
 5. Backlog from `docs/GAPS.md` and `docs/product-improvement-roadmap-2026.md`.
 
