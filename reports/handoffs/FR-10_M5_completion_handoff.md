@@ -109,16 +109,12 @@ Network license tests: **not run** in this session.
 
 ## I. Commit history (this M5 execution)
 
-| Commit | Message (intended) |
-|--------|-------------------|
+| Commit | Message |
+|--------|---------|
 | `fc6f860` | feat(adapters): cross-module FastAPI Annotated dependencies and session writes (M5) |
-| *(pending)* | feat(typescript): hey-api options-object HTTP_CALLS |
-| *(pending)* | fix(benchmarks): disambiguate endpoints by source line |
-| *(pending)* | docs: M5 completion recalibration and gaps |
-| *(pending)* | chore(benchmarks): preserve 2026-12-01T-m5-recalibration report |
-| *(pending)* | docs: FR-10 M5 handoff artifacts |
-
-*(Hashes for pending rows filled after local commits in §L.)*
+| `81c8c0c` | feat(typescript): recognise hey-api options-object HTTP calls (M5) |
+| `afede64` | fix(benchmarks): filter resolve_endpoint candidates by source line (M5) |
+| `abe4722` | docs: M5 recalibration (14/15 FastAPI) and completion handoff |
 
 ## J. Documentation changes
 
@@ -140,7 +136,13 @@ Network license tests: **not run** in this session.
 
 ## L. Final repository state
 
-*(Update after commits: `git log -1`, `git status`, commit count session.)*
+| Item | Value |
+|------|--------|
+| HEAD | `abe4722` |
+| Branch | `FR-10` (not pushed) |
+| Working tree | clean (after commits) |
+| M5 commits (§3–§14 tail) | **4** (`fc6f860` … `abe4722`) |
+| `ADAPTER_VERSION` | `"8"` |
 
 ## M. Recommendation
 
