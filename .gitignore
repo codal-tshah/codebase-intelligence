@@ -9,6 +9,7 @@ dist/
 node_modules/
 frontend/dist/
 .DS_Store
+.ci-m5-data/
 .env
 *.db
 *.tsbuildinfo
@@ -59,3 +60,7 @@ docs/ui-review/fr3/**/pva-*
 /reports/benchmark-runs/2026-12-01T-m5-recalibration/*
 !/reports/benchmark-runs/2026-12-01T-m5-recalibration/report.md
 !/reports/benchmark-runs/2026-12-01T-m5-recalibration/results.json
+!/reports/benchmark-runs/2026-12-01T-m5-completion/
+/reports/benchmark-runs/2026-12-01T-m5-completion/*
+!/reports/benchmark-runs/2026-12-01T-m5-completion/report.md
+!/reports/benchmark-runs/2026-12-01T-m5-completion/results.json

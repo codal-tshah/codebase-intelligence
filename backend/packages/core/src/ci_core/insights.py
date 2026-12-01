@@ -25,6 +25,7 @@ DEPENDENCY_EDGES: frozenset[EdgeType] = frozenset(
         EdgeType.READS_MODEL,
         EdgeType.WRITES_MODEL,
         EdgeType.FK_TO,
+        EdgeType.RELATES_TO,
         EdgeType.DEPENDS_ON,
         EdgeType.SUBSCRIBES,
         EdgeType.QUERIES,

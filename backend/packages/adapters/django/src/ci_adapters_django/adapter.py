@@ -47,7 +47,7 @@ from ci_parsers import (
     structural_fingerprint,
 )
 
-ADAPTER_VERSION = "8"
+ADAPTER_VERSION = "9"
 
 RELATION_FIELDS = {"ForeignKey", "OneToOneField", "ManyToManyField"}
 FIELD_KWARGS = ("max_length", "null", "blank", "unique", "primary_key", "db_index", "related_name", "on_delete")
@@ -106,7 +106,7 @@ def _compact_field_type(raw: str) -> tuple[str, bool | None]:
 
 
 # SQLAlchemy / SQLModel
-SQLA_COLUMN_FUNCS = {"Column", "mapped_column", "relationship", "Field"}
+SQLA_COLUMN_FUNCS = {"Column", "mapped_column", "relationship", "Relationship", "Field"}
 SQLA_READ_FUNCS = {"query", "select", "get", "get_one", "scalars", "scalar"}
 SQLA_WRITE_FUNCS = {"delete", "update", "insert", "merge", "add", "add_all", "bulk_save_objects"}
 SESSION_WRITE_FUNCS = {"add", "merge", "delete"}  # take one model instance
@@ -1603,6 +1603,7 @@ class _Analyzer:
                     self._add_endpoint(
                         mod,
                         route=_join_route(prefix, path),
+                        decorator_path=path,
                         line=deco.lineno,
                         end_line=sym.end_line,
                         handler_qn=qn,
@@ -1617,6 +1618,7 @@ class _Analyzer:
         mod: _Module,
         *,
         route: str,
+        decorator_path: str | None = None,
         line: int,
         end_line: int | None,
         handler_qn: str | None,
@@ -1636,13 +1638,14 @@ class _Analyzer:
         }
         if handler_qn:
             props["handler"] = handler_qn
+        qn_path = _fastapi_qualified_route(route, framework=framework, decorator_path=decorator_path)
         self._add_node(
             NodeRecord(
                 id=eid,
                 project_id=self.pid,
                 node_type=NodeType.ENDPOINT,
                 name=route or "/",
-                qualified_name=f"{mod.name}:{verb_key} {route}",
+                qualified_name=f"{mod.name}:{verb_key} {qn_path}",
                 source_path=mod.rel,
                 start_line=line,
                 end_line=end_line,
@@ -1898,8 +1901,8 @@ class _Analyzer:
                 relation = "many-to-one"
                 props["foreign_key"] = ref
                 break
-        if ftype == "relationship":
-            ref = _const_arg(value, 0) or dotted_name(value.args[0]) if value.args else None
+        if ftype in ("relationship", "Relationship"):
+            ref = _const_arg(value, 0) or (dotted_name(value.args[0]) if value.args else None)
             if ref:
                 target_qn = next((q for q in self.model_qns if q.split(".")[-1] == ref.split(".")[-1]), None)
                 relation = "relationship"
@@ -1925,14 +1928,15 @@ class _Analyzer:
         )
         self._edge(EdgeType.CONTAINS, model_id, fid, rel=mod.rel, extractor="sqlalchemy.models", confidence=1.0)
         if target_qn and target_qn in self.symbols and self.symbols[target_qn] != model_id:
+            nav = relation == "relationship"
             self._edge(
-                EdgeType.FK_TO,
+                EdgeType.RELATES_TO if nav else EdgeType.FK_TO,
                 model_id,
                 self.symbols[target_qn],
                 rel=mod.rel,
                 line=item.lineno,
                 extractor="sqlalchemy.models",
-                confidence=0.85,
+                confidence=0.85 if nav else 0.9,
                 field=fname,
                 relation=relation,
             )
@@ -2133,6 +2137,18 @@ def _kw_str_list(call: ast.Call, name: str) -> list[str]:
 def _join_route(*parts: str) -> str:
     segs = [p.strip("/") for p in parts if p and p.strip("/")]
     return "/" + "/".join(segs)
+
+
+def _fastapi_qualified_route(route: str, *, framework: str, decorator_path: str | None) -> str:
+    """Harness ground truth for FastAPI collection routes: ``@router.get("/")`` keeps a trailing slash
+    on the qualified path only; ``name`` / ``properties.route`` stay normalised for HTTP matching."""
+    if framework != "fastapi" or not decorator_path:
+        return route or "/"
+    dp = decorator_path.strip()
+    if dp in ("/", ""):
+        r = route or "/"
+        return "/" if r == "/" else f"{r.rstrip('/')}/"
+    return route or "/"
 
 
 def _sqlalchemy_table(sym: SymbolInfo) -> str | None:
