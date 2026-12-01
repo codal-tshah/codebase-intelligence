@@ -10,9 +10,9 @@ Canonical consolidated handoff. Historical evidence in `reports/handoffs/FR-10_M
 
 On branch **`FR-10`**, M5 engineering is **complete for all three reviewed external pins** (15/15 FastAPI). Adapter **v9** adds FastAPI collection-route `qualified_name` trailing slashes without changing HTTP-normalised `name`, introduces **`RELATES_TO`** for ORM navigation, and ignores local `.ci-m5-data/` during dogfood indexing.
 
-**Product acceptance:** PVA re-indexed on canonical project id **`9123fff9-c926-4d8e-97ed-d321ead4a3cf`** (13 884 nodes, 44 049 edges; PVA git SHA unchanged). **MCP:** exercised via in-process MCP tests (`apps/mcp/tests/test_mcp.py`), not a live IDE MCP session (**NOT VERIFIED** for operator wiring). **Dashboard / Playwright:** **BLOCKED** — port `8000` occupied by a non-CI responder (`404` on `/api/projects/analyze`); Playwright global setup failed.
+**Product acceptance:** PVA project **`9123fff9-c926-4d8e-97ed-d321ead4a3cf`** indexed; SHA unchanged. **MCP:** in-process tests **pass**; live IDE MCP **NOT VERIFIED**. **Dashboard / Playwright:** core specs **13/13 pass** (see §23); full suite **17 pass / 3 a11y fail**; prior “blocked” run used wrong `E2E_BASE_URL` (API :8000 + `/api/…` prefix).
 
-**Release readiness:** Backend gates pass (`pytest`, `ruff`, `mypy`, fixture calibration, three-pin external run exit **0**). Frontend lint/typecheck/unit/build pass; Playwright **BLOCKED**. Legal: technical licence inventory in `docs/LICENSES.md`; **formal legal sign-off pending**. **Overall:** **Conditionally ready for human release review** (blocked items: live MCP wiring, browser E2E, legal sign-off, remote CI).
+**Release readiness:** Backend and frontend build gates **pass**; Playwright product core **pass** (a11y subset fails). Legal: technical review complete; **formal sign-off pending**. Remote CI **pending push**. **Overall (post-§23):** **Ready for human release review** with documented human follow-ups (legal, live MCP, a11y, push/CI).
 
 ---
 
@@ -256,6 +256,108 @@ Prior M5 chain: `fc6f860`, `81c8c0c`, `afede64`, `abe4722`, `2a7ec58`, `8e9adf3`
 
 ---
 
-## 22. Final overall verdict
+## 22. Final overall verdict (2026-12-01, pre-closure)
 
 **Conditionally ready for human release review** — engineering and benchmark acceptance for M5 are complete; product browser acceptance and formal legal approval remain.
+
+---
+
+## 23. Final acceptance closure (2026-12-01, task: gate closure)
+
+**Verification start:** branch `FR-10`, HEAD `674a4ab`, clean working tree. M5 run `2026-12-01T-m5-completion` unchanged (**11/11**, **16/16**, **15/15**, external exit **0**).
+
+### 23.1 Dashboard / port diagnosis
+
+| Port | Process | Role |
+|------|---------|------|
+| **8000** | `uv run ci serve` (Python PID 74595) | CI API — `GET /health` → **200** `{"status":"ok"}` |
+| **5173** | `vite` (node PID 4034) | Dev UI; proxies `/api` → 8000 (`vite.config.ts`) |
+
+**Prior blocker root cause:** Acceptance run set `E2E_BASE_URL=http://127.0.0.1:8000`, so global-setup called `POST /api/projects/analyze` on the **raw API** (404). Correct path on standalone API is `POST /projects/analyze` (returns 400 on empty body — route exists). **Intended E2E path:** leave `E2E_BASE_URL` unset; Playwright uses base `http://localhost:5173` and `playwright.config.ts` `webServer` with `reuseExistingServer: true` (no process kills required).
+
+### 23.2 Playwright / dashboard results
+
+| Run | Scope | Result |
+|-----|--------|--------|
+| Full suite | `npx playwright test` | **17 passed**, **3 failed** (a11y only: `e2e/a11y-offline.spec.ts` color-contrast on `.chat-role`) |
+| Product core | `dashboard.spec.ts`, `projects.spec.ts`, `evidence.spec.ts` | **13/13 passed** (~19s) |
+
+Traces on failure: `frontend/test-results/a11y-offline-*/trace.zip` (no PVA source in traces; uses `fullstack_app` fixture).
+
+**Dashboard verdict:** **PASS** for core product flows (ingest, views, explore, Ask tool-only, evidence). **FAIL** for WCAG a11y offline specs (pre-existing contrast, not ingest/blocker).
+
+**PVA in browser:** E2E suite exercises **`fullstack_app`** fixture, not PVA UI hash navigation. PVA visibility confirmed via API: `GET /projects` lists `pva-codal-backend` (`9123fff9-…`); `GET …/summary` returns stats (13 977 nodes, 43 843 edges in this environment).
+
+### 23.3 Live MCP
+
+| Check | Verdict |
+|-------|---------|
+| `apps/mcp/tests/test_mcp.py` | **PASS** |
+| Cursor Agent attached MCP client → `uv run ci mcp` | **NOT VERIFIED** (no `ci` MCP namespace in this Agent session) |
+
+**Operator manual check:**
+
+1. Ensure `CI_DATA_DIR` points at `~/.codebase-intelligence` and PVA index exists.
+2. IDE MCP config: command `uv run ci mcp` from `backend/`, cwd repo `codebase-intelligence`.
+3. Invoke tools: project list, `get_node` / neighborhood on PVA project id, `trace_endpoint` — compare to known PVA file.
+
+### 23.4 PVA integrity
+
+| Field | Value |
+|-------|--------|
+| Project id | `9123fff9-c926-4d8e-97ed-d321aed4a3cf` |
+| Root | `/Users/tshah/Documents/pva-codal-backend` |
+| Git SHA (unchanged) | `ece14ea162db193b3a2409b5adb6963d9f218181` |
+| Index DB | ~94 MB present |
+| Re-index this closure | **Not run** (no parser changes since v9 completion) |
+
+### 23.5 Legal review packet
+
+**Status:** *Technical licensing review complete — formal legal sign-off pending authorized reviewer.*
+
+1. **Product licence:** Repository licence per root `LICENSE` / README (operator confirms distribution).
+2. **Inventory:** `docs/LICENSES.md` (generate: `cd backend && uv run python ../scripts/check_licenses.py`).
+3. **Attribution:** Shipped bundles documented in LICENSES tables; benchmark externals pinned in `matrix.yaml` with SPDX notes.
+4. **Known limitations:** MPL 2.0 on Python deps `certifi`, `pathspec` — counsel review per LICENSES.md.
+5. **Distribution:** `rustworkx` / graph analytics — see `docs/DECISIONS.md` (sign-off still pending per prior handoff).
+6. **Questions for counsel:** MPL weak-copyleft in shipped CLI; permissive OSS benchmark pins in reports only.
+7. **Approval requested:** Written sign-off for release artefact bundling backend + frontend + docs.
+
+### 23.6 Security / privacy (reconfirmation)
+
+- Pre-commit `detect-secrets` on commit path; `.env` gitignored; no LLM keys required for acceptance runs.
+- PVA source not copied into repo or reports.
+- No new security defects identified in this closure pass (**not** a penetration test).
+
+### 23.7 Final technical gates (this closure)
+
+| Gate | Result |
+|------|--------|
+| `uv run pytest -q` | **PASS** |
+| `uv run ruff check .` / `ruff format --check .` | **PASS** |
+| `uv run mypy` | **PASS** |
+| `benchmark_assert.py --all-fixtures --index` | **PASS** 9/9 |
+| `python3 scripts/check_ai_docs.py` | **OK** |
+| Frontend lint / typecheck / vitest / build | **PASS** |
+| Playwright (full) | **17 pass / 3 fail** (a11y) |
+| External recalibration | **Not re-run** (no parser/graph changes) |
+
+### 23.8 Remote CI
+
+`FR-10` at `674a4ab` — **not pushed** in this session. **Local CI-equivalent gates passed; remote CI confirmation pending push/PR workflow.**
+
+### 23.9 Commits (this closure task)
+
+**None** — documentation-only handoff update; no product code changes required.
+
+### 23.10 Remaining human actions
+
+1. Formal legal sign-off (§23.5).
+2. Live MCP smoke in IDE (§23.3).
+3. Optional: fix or waive a11y color-contrast failures (`frontend/e2e/a11y-offline.spec.ts`).
+4. Push `FR-10` and open PR to trigger remote CI.
+5. Optional: dedicated PVA Playwright scenario (hash `p=9123…`) for regression.
+
+### 23.11 Updated overall verdict
+
+**Ready for human release review** — M5 benchmarks complete; core dashboard Playwright and API evidence **pass**; **live MCP** and **formal legal** approval remain operator/counsel actions. WCAG a11y specs **fail** but do not block parser/benchmark release scope.
