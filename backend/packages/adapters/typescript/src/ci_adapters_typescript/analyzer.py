@@ -126,6 +126,30 @@ def _callee_text(node: Node | None) -> str:
     return ""
 
 
+def _is_client_receiver(fn: Node | None) -> bool:
+    """`client.get`, `apiClient.post`, `(options?.client ?? client).get`: the receiver is an HTTP
+    client object, either directly or as every operand of a `??` / `||` fallback."""
+    if fn is None or fn.type != "member_expression":
+        return False
+    obj = fn.child_by_field_name("object")
+    while obj is not None and obj.type in ("parenthesized_expression", "non_null_expression"):
+        named = _named(obj)
+        obj = named[0] if named else None
+    if obj is None:
+        return False
+    if obj.type == "binary_expression":
+        operands = [obj.child_by_field_name("left"), obj.child_by_field_name("right")]
+        return all(o is not None and _client_name(o) for o in operands)
+    return _client_name(obj)
+
+
+def _client_name(node: Node) -> bool:
+    text = _callee_text(node)
+    if not text and node.type == "member_expression":  # options?.client (optional chain)
+        text = _text(node.child_by_field_name("property"))
+    return bool(text) and bool(HTTP_CLIENT_OBJECTS.search(text.rsplit(".", 1)[-1]))
+
+
 def _object_pairs(node: Node | None) -> dict[str, Node]:
     out: dict[str, Node] = {}
     if node is None or node.type != "object":
@@ -981,6 +1005,25 @@ class _Analyzer:
                 url = url.split("?", 1)[0] or "/"
                 self.result.http_calls.append(
                     HttpCall(source_id=caller, url=url, method=method, source_path=mod.rel, line=_line(node))
+                )
+                return
+        # Options-object clients: `client.get({ url: '/api/items/' })`, including the hey-api
+        # generated shape `(options?.client ?? client).get<...>({ url, ...options })`.
+        elif args and args[0].type == "object" and tail in (*HTTP_VERBS, "request") and _is_client_receiver(fn):
+            pairs = _object_pairs(args[0])
+            url = _string_value(pairs.get("url"))
+            if url is not None and url.startswith("${x}"):
+                url = url[4:]
+            if url and (url.startswith("/") or "://" in url):
+                method = tail.upper() if tail != "request" else self._method_from_options(args[0])
+                self.result.http_calls.append(
+                    HttpCall(
+                        source_id=caller,
+                        url=url.split("?", 1)[0] or "/",
+                        method=method,
+                        source_path=mod.rel,
+                        line=_line(node),
+                    )
                 )
                 return
         mod.calls.append((caller, callee, _line(node), cls))
