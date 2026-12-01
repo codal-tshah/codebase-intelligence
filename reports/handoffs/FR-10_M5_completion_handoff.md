@@ -115,6 +115,7 @@ Network license tests: **not run** in this session.
 | `81c8c0c` | feat(typescript): recognise hey-api options-object HTTP calls (M5) |
 | `afede64` | fix(benchmarks): filter resolve_endpoint candidates by source line (M5) |
 | `abe4722` | docs: M5 recalibration (14/15 FastAPI) and completion handoff |
+| `2a7ec58` | docs: fill M5 completion handoff commit table |
 
 ## J. Documentation changes
 
@@ -138,10 +139,10 @@ Network license tests: **not run** in this session.
 
 | Item | Value |
 |------|--------|
-| HEAD | `abe4722` |
+| HEAD | `2a7ec58` |
 | Branch | `FR-10` (not pushed) |
 | Working tree | clean (after commits) |
-| M5 commits (§3–§14 tail) | **4** (`fc6f860` … `abe4722`) |
+| M5 commits (§3–§14 tail) | **5** (`fc6f860` … `2a7ec58`) |
 | `ADAPTER_VERSION` | `"8"` |
 
 ## M. Recommendation
