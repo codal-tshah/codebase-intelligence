@@ -18,6 +18,7 @@ from harness.report import write_run_reports
 from harness.resolve_entity import resolve_entity, resolve_endpoint
 from harness.run_repo import index_repo_once
 from ci_ai.tools import GraphTools
+from ci_core.models import NodeType
 from ci_indexer import create_project_from_path, run_index_job
 
 
@@ -164,6 +165,41 @@ def test_resolve_endpoint_methods_disambiguate(layered_tools):
 def test_resolve_entity_ambiguous_without_methods(layered_tools):
     res = resolve_endpoint(layered_tools, {"type": "Endpoint", "name": "/v1/widgets"})
     assert res.status == "ambiguous"
+
+
+def test_resolve_endpoint_line_disambiguates_same_path(data_dir):
+    root = (BENCH / "fixtures" / "duplicate_routes_monorepo").resolve()
+    project = create_project_from_path(root)
+    run_index_job(project.id)
+    tools = GraphTools(project.id)
+    orders = [n for n in tools.index.nodes.values() if n.node_type == NodeType.ENDPOINT and n.name == "/orders"]
+    assert len(orders) == 2
+    shop = next(n for n in orders if "shop" in (n.source_path or ""))
+    billing = next(n for n in orders if "billing" in (n.source_path or ""))
+    assert shop.start_line != billing.start_line or shop.source_path != billing.source_path
+    res_shop = resolve_endpoint(
+        tools,
+        {
+            "type": "Endpoint",
+            "name": "/orders",
+            "methods": ["GET"],
+            "path": shop.source_path,
+            "line": shop.start_line,
+        },
+    )
+    assert res_shop.status == "ok" and res_shop.node is not None
+    assert res_shop.node.id == shop.id
+    res_billing = resolve_endpoint(
+        tools,
+        {
+            "type": "Endpoint",
+            "name": "/orders",
+            "methods": ["GET"],
+            "path": billing.source_path,
+            "line": billing.start_line,
+        },
+    )
+    assert res_billing.status == "ok" and res_billing.node.id == billing.id
 
 
 def test_evaluate_unsupported_assertion(layered_tools):

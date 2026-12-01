@@ -115,6 +115,9 @@ def resolve_endpoint(tools: GraphTools, spec: dict[str, Any]) -> ResolveResult:
         if path:
             path = path.replace("\\", "/")
             matches = [n for n in matches if (n.source_path or "") == path]
+        line = spec.get("line")
+        if line is not None:
+            matches = [n for n in matches if n.start_line == line]
         if len(matches) == 1:
             return ResolveResult(status="ok", node=matches[0])
         if len(matches) > 1:
