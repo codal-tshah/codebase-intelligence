@@ -2,6 +2,18 @@
 
 All notable changes. Dates are when the work landed on a branch; versions are not tagged yet.
 
+## Unreleased: M5 completion — FastAPI 15/15, RELATES_TO, dogfood gitignore (2026-12-01)
+
+### Fixed
+- **FastAPI collection routes:** `@router.get("/")` under mounted prefixes now sets `qualified_name` with a trailing slash (e.g. `…:GET /api/v1/items/`) while `name` and HTTP matching stay slash-stripped (`ADAPTER_VERSION` `"9"`).
+- **Dogfood index noise:** `.ci-m5-data/` ignored so local benchmark clones are not analyzed with the product repo.
+
+### Added
+- **`EdgeType.RELATES_TO`:** ORM navigation (`relationship()` / `Relationship()`), distinct from `FK_TO`.
+
+### Changed
+- External recalibration `2026-12-01T-m5-completion`: healthchecks **11/11**, microblog **16/16**, FastAPI **15/15**; `benchmark_run.py --external` exit **0**.
+
 ## Unreleased: M5 parser validation — DI, ORM writes, hey-api HTTP, harness line (2026-12-01)
 
 ### Added

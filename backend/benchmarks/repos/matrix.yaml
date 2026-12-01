@@ -188,8 +188,9 @@ repos:
     notes: >-
       Enabled after human review (reviewer codal-tshah) of 16 source-grounded assertions: 15
       required (must_find) plus 1 optional unsupported (Relationship() has no edge type).
-      After M5 (2026-12-01, report 2026-12-01T-m5-recalibration) expect 14/15 required passed;
-      the remaining failure is fsft-endpoint-items-collection-v1 (trailing slash vs _join_route).
+      After M5 completion (2026-12-01, report 2026-12-01T-m5-completion) expect 15/15 required passed.
+      Adapter v9 preserves HTTP-normalised endpoint names while qualified_name carries FastAPI
+      collection trailing slashes for ground-truth assertions.
       Historical baseline was 10/15 before M5.1; adapter-gap items INJECTS, WRITES_MODEL, FK_TO,
       prefix constants, and hey-api HTTP_CALLS are closed at this pin; failed calibration exit 1
       remains valid while that one assertion fails.

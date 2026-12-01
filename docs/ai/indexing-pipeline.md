@@ -23,7 +23,7 @@ Combined analyzer version string bumps → `FULL` rebuild.
 
 ## Adapter versioning
 
-Django: `ADAPTER_VERSION = "8"` in `adapter.py` (v7: mount prefixes from traceable constants, `FK_TO` for `ForeignKey(Model.id)` and SQLModel `Field(foreign_key=...)`; v8: cross-module `Annotated[..., Depends(...)]` alias `INJECTS`, SQLAlchemy `session.add`/`delete` `WRITES_MODEL`). TypeScript: `ANALYZER_VERSION = "3"` in `ci_adapters_typescript/analyzer.py` (workspace manifest discovery, Next.js App/Pages routes, layout links, middleware matchers, client/server directives, package `exports` resolution; options-object HTTP clients including hey-api `(options?.client ?? client).get({ url })`). Bump when edge semantics change so existing projects re-index.
+Django: `ADAPTER_VERSION = "9"` in `adapter.py` (v7: mount prefixes; v8: cross-module `INJECTS`, `WRITES_MODEL`; v9: FastAPI `@router.get("/")` collection routes set `qualified_name` with trailing slash while `name` stays normalised; SQLAlchemy/SQLModel `relationship()`/`Relationship()` emit `RELATES_TO`, not `FK_TO`). TypeScript: `ANALYZER_VERSION = "3"` in `ci_adapters_typescript/analyzer.py` (workspace manifest discovery, Next.js App/Pages routes, layout links, middleware matchers, client/server directives, package `exports` resolution; options-object HTTP clients including hey-api `(options?.client ?? client).get({ url })`). Bump when edge semantics change so existing projects re-index.
 
 Python mount prefixes and foreign keys (adapter v7):
 
