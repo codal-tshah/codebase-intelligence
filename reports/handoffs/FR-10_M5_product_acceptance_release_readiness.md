@@ -21,7 +21,7 @@ On branch **`FR-10`**, M5 engineering is **complete for all three reviewed exter
 | Item | Initial (this task) | Final |
 |------|---------------------|--------|
 | Branch | `FR-10` | `FR-10` |
-| HEAD (reported) | `8e9adf3` | *(after commits — see §18)* |
+| HEAD (reported) | `8e9adf3` | `d1fffc5` (see §18) |
 | Working tree | clean except `?? .ci-m5-data/` | clean (`.ci-m5-data/` gitignored) |
 | M5 commits before this task | 6 (`fc6f860`…`8e9adf3`) | + new commits §18 |
 
@@ -197,9 +197,12 @@ Artifacts: none captured (no successful run).
 
 ---
 
-## 18. Commits (this task — fill after commit)
+## 18. Commits (this task)
 
-*(Pending: v9 adapter, gitignore, docs, benchmark report, this handoff.)*
+| Hash | Message |
+|------|---------|
+| `a7f2afc` | feat(adapters): v9 qualified route slash and ORM RELATES_TO (M5) |
+| `d1fffc5` | docs(release): M5 15/15 calibration and acceptance handoff |
 
 Prior M5 chain: `fc6f860`, `81c8c0c`, `afede64`, `abe4722`, `2a7ec58`, `8e9adf3`.
 
