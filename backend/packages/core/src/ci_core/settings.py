@@ -36,6 +36,7 @@ class Settings:
     llm_api_base: str | None = None
     log_level: str = "INFO"
     log_json: bool = False
+    github_token: str | None = field(default=None, repr=False)  # private GitHub clones; never logged
     extras: dict[str, str] = field(default_factory=dict, compare=False)
 
     @property
@@ -60,7 +61,9 @@ def get_settings() -> Settings:
     if mode == "server" and not api_key:
         raise SettingsError("CI_MODE=server requires CI_API_KEY")
     if mode == "server" and not roots:
-        raise SettingsError("CI_MODE=server requires CI_PROJECT_ROOTS (comma-separated directories that may be indexed)")
+        raise SettingsError(
+            "CI_MODE=server requires CI_PROJECT_ROOTS (comma-separated directories that may be indexed)"
+        )
     level = os.environ.get("CI_LOG_LEVEL", "INFO").upper()
     if level not in ("DEBUG", "INFO", "WARNING", "ERROR"):
         raise SettingsError(f"CI_LOG_LEVEL must be DEBUG|INFO|WARNING|ERROR, got {level!r}")
@@ -77,4 +80,5 @@ def get_settings() -> Settings:
         llm_api_base=os.environ.get("LLM_API_BASE") or None,
         log_level=level,
         log_json=os.environ.get("CI_LOG_JSON", "").lower() in _TRUE,
+        github_token=os.environ.get("CI_GITHUB_TOKEN") or os.environ.get("GITHUB_TOKEN") or None,
     )

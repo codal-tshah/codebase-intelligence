@@ -38,14 +38,14 @@ def available_analyzers() -> list[Analyzer]:
     found: dict[str, Analyzer] = {a.id: a for a in _builtin()}
     try:
         eps = entry_points(group=ENTRY_POINT_GROUP)
-    except Exception:  # noqa: BLE001 - broken metadata must not break indexing
+    except Exception:
         eps = []
     for ep in eps:
         if ep.name in found:
             continue
         try:
             obj = ep.load()
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             log.warning("could not load analyzer %s: %s", ep.name, exc)
             continue
         analyzer = obj() if isinstance(obj, type) else obj
@@ -69,9 +69,16 @@ def all_extensions(analyzers: list[Analyzer] | None = None) -> tuple[str, ...]:
     return tuple(exts)
 
 
-def list_project_files(root: Path) -> list[Path]:
+def project_ignore(project_id: str) -> list[str]:
+    """Ignore patterns from the project's settings (kept in the data dir, not in the repo)."""
+    from ci_core.project_admin import load_settings
+
+    return load_settings(project_id)["ignore"]
+
+
+def list_project_files(root: Path, extra_ignore: list[str] | None = None) -> list[Path]:
     """Every file any registered analyzer could index (used for freshness)."""
-    return list_source_files(root, all_extensions())
+    return list_source_files(root, all_extensions(), extra_ignore=extra_ignore)
 
 
 @dataclass
@@ -83,7 +90,7 @@ class ProjectAnalysis:
 
 def analyze_project(project_id: str, root: Path) -> ProjectAnalysis:
     analyzers = available_analyzers()
-    files = list_source_files(root, all_extensions(analyzers))
+    files = list_source_files(root, all_extensions(analyzers), extra_ignore=project_ignore(project_id))
     results: list[AnalysisResult] = []
     used: list[Analyzer] = []
     for analyzer in analyzers:
@@ -93,7 +100,7 @@ def analyze_project(project_id: str, root: Path) -> ProjectAnalysis:
         try:
             results.append(analyzer.analyze(project_id, root, mine))
             used.append(analyzer)
-        except Exception as exc:  # noqa: BLE001 - one analyzer failing must not lose the others
+        except Exception as exc:
             log.exception("analyzer %s failed", analyzer.id)
             results.append(AnalysisResult(analyzer=analyzer.id, warnings=[f"analyzer {analyzer.id} failed: {exc}"]))
 

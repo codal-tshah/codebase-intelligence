@@ -1,0 +1,25 @@
+version: 1
+repo: next_app_router_min
+reviewer: ported_from_pytest
+
+assertions:
+  - id: next-app-page
+    kind: node_exists
+    classification: must_find
+    reviewer_status: ported_from_pytest
+    spec:
+      entity:
+        path: app/page.tsx
+        type: Module
+
+  - id: next-api-items-route
+    kind: node_exists
+    classification: must_find
+    reviewer_status: ported_from_pytest
+    spec:
+      entity:
+        type: Endpoint
+        name: "/api/items"
+        methods: [GET]
+      source_justification:
+        file: app/api/items/route.ts

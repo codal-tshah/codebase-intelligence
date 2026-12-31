@@ -45,6 +45,7 @@ class EdgeType(StrEnum):
     RENDERS = "RENDERS"  # UI component renders another component
     HTTP_CALLS = "HTTP_CALLS"  # code issues an HTTP request handled by an endpoint
     INJECTS = "INJECTS"  # dependency injection (FastAPI Depends, Nest providers)
+    RELATES_TO = "RELATES_TO"  # ORM navigation (SQLAlchemy relationship / SQLModel Relationship)
 
 
 class JobStatus(StrEnum):
@@ -132,6 +133,7 @@ class GraphEdgeView(BaseModel):
     edge_type: str
     confidence: float = 1.0
     properties: dict[str, Any] = Field(default_factory=dict)
+    evidence: dict[str, Any] | None = None
 
 
 class GraphViewPayload(BaseModel):

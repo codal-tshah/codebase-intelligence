@@ -1,0 +1,262 @@
+version: 1
+
+repos:
+  # --- In-repo fixtures (calibration; assertions reviewed via pytest lineage) ---
+  - slug: fullstack_app
+    kind: fixture
+    enabled: true
+    tier: calibration
+    path: fixtures/fullstack_app
+    assertions: repos/fullstack_app/assertions.yaml
+    frameworks: [fastapi, react, express, nestjs]
+    languages: [python, typescript]
+    categories: [cross_stack, orm, http_literal]
+    size_class: small
+    license: N/A
+    notes: Primary cross-stack ground-truth reference.
+
+  - slug: synthetic_django
+    kind: fixture
+    enabled: true
+    tier: calibration
+    path: fixtures/synthetic_django
+    assertions: repos/synthetic_django/assertions.yaml
+    frameworks: [django]
+    languages: [python]
+    categories: [orm, urls]
+    size_class: small
+    license: N/A
+
+  - slug: layered_fastapi
+    kind: fixture
+    enabled: true
+    tier: calibration
+    path: fixtures/layered_fastapi
+    assertions: repos/layered_fastapi/assertions.yaml
+    frameworks: [fastapi]
+    languages: [python]
+    categories: [layered, di]
+    size_class: small
+    license: N/A
+
+  - slug: mixed_monorepo
+    kind: fixture
+    enabled: true
+    tier: calibration
+    path: fixtures/mixed_monorepo
+    assertions: repos/mixed_monorepo/assertions.yaml
+    frameworks: [fastapi, nextjs]
+    languages: [python, typescript]
+    categories: [monorepo, http_literal]
+    size_class: small
+    license: N/A
+
+  - slug: duplicate_routes_monorepo
+    kind: fixture
+    enabled: true
+    tier: calibration
+    path: fixtures/duplicate_routes_monorepo
+    assertions: repos/duplicate_routes_monorepo/assertions.yaml
+    frameworks: [fastapi]
+    languages: [python, typescript]
+    categories: [http_ambiguous, monorepo]
+    size_class: small
+    license: N/A
+
+  - slug: next_app_router_min
+    kind: fixture
+    enabled: true
+    tier: calibration
+    path: fixtures/next_app_router_min
+    assertions: repos/next_app_router_min/assertions.yaml
+    frameworks: [nextjs]
+    languages: [typescript]
+    categories: [next_app_router]
+    size_class: tiny
+    license: N/A
+
+  - slug: next_pages_router
+    kind: fixture
+    enabled: true
+    tier: calibration
+    path: fixtures/next_pages_router
+    assertions: repos/next_pages_router/assertions.yaml
+    frameworks: [nextjs]
+    languages: [typescript]
+    categories: [next_pages]
+    size_class: tiny
+    license: N/A
+
+  - slug: workspace_npm
+    kind: fixture
+    enabled: true
+    tier: calibration
+    path: fixtures/workspace_npm
+    assertions: repos/workspace_npm/assertions.yaml
+    frameworks: []
+    languages: [typescript]
+    categories: [workspace]
+    size_class: tiny
+    license: N/A
+
+  - slug: workspace_pnpm
+    kind: fixture
+    enabled: true
+    tier: calibration
+    path: fixtures/workspace_pnpm
+    assertions: repos/workspace_pnpm/assertions.yaml
+    frameworks: []
+    languages: [typescript]
+    categories: [workspace]
+    size_class: tiny
+    license: N/A
+
+  # --- Smoke baselines (index counts only; external assertions disabled until reviewed) ---
+  - slug: encode-starlette
+    kind: smoke_baseline
+    enabled: false
+    tier: smoke
+    url: https://github.com/encode/starlette
+    commit: 63d868e1b89063fa1059dafe239e41f924c33805  # pragma: allowlist secret
+    license: BSD-3-Clause
+    frameworks: [starlette]
+    languages: [python]
+    categories: [routes, library]
+    size_class: medium
+    assertions: repos/encode-starlette/assertions.yaml
+    notes: Prior smoke index 2026-11-23; assertions not yet authored.
+
+  - slug: fastapi-sqlmodel
+    kind: smoke_baseline
+    enabled: false
+    tier: smoke
+    url: https://github.com/fastapi/sqlmodel
+    commit: f56eb44235e9102c0a192c96fa14c1f960f52bb2  # pragma: allowlist secret
+    license: MIT
+    frameworks: [fastapi, sqlmodel]
+    languages: [python]
+    categories: [models, docs]
+    size_class: medium
+    assertions: repos/fastapi-sqlmodel/assertions.yaml
+    notes: Prior smoke index 2026-11-23.
+
+  - slug: pallets-flask
+    kind: smoke_baseline
+    enabled: false
+    tier: smoke
+    url: https://github.com/pallets/flask
+    commit: 49943b5a94413a530761350f04e896f76e8d620e  # pragma: allowlist secret
+    license: BSD-3-Clause
+    frameworks: [flask]
+    languages: [python]
+    categories: [blueprints]
+    size_class: medium
+    assertions: repos/pallets-flask/assertions.yaml
+
+  # --- Initial external validation batch (pin verified via git ls-remote HEAD at plan time) ---
+  - slug: healthchecks
+    kind: external
+    enabled: true
+    tier: initial
+    url: https://github.com/healthchecks/healthchecks
+    commit: c1039ad23395162c5e2f17d324d8ccdaa60a1d14  # pragma: allowlist secret
+    license: BSD-3-Clause
+    frameworks: [django]
+    languages: [python]
+    categories: [django_app, cron]
+    size_class: medium
+    assertions: repos/healthchecks/assertions.yaml
+    notes: >-
+      Enabled 2026-11-27 after human review (reviewer codal-tshah) of 11 source-grounded
+      assertions. First reviewed external calibration run 2026-11-27T124237Z: 11/11 required
+      passed. One optional assertion (hc-check-no-direct-fk-user) stays unsupported. Narrow
+      calibration of one Django app; not evidence of general Django accuracy or of nested
+      include() route coverage.
+
+  - slug: full-stack-fastapi-template
+    kind: external
+    enabled: true
+    tier: initial
+    url: https://github.com/fastapi/full-stack-fastapi-template
+    commit: 77e550a73bb49dd2967622c5ed11bf7a49603c93  # pragma: allowlist secret
+    license: MIT
+    frameworks: [fastapi, react]
+    languages: [python, typescript]
+    categories: [full_stack, cross_stack]
+    size_class: small
+    assertions: repos/full-stack-fastapi-template/assertions.yaml
+    notes: >-
+      Enabled after human review (reviewer codal-tshah) of 16 source-grounded assertions: 15
+      required (must_find) plus 1 optional unsupported (Relationship() has no edge type).
+      After M5 completion (2026-12-01, report 2026-12-01T-m5-completion) expect 15/15 required passed.
+      Adapter v9 preserves HTTP-normalised endpoint names while qualified_name carries FastAPI
+      collection trailing slashes for ground-truth assertions.
+      Historical baseline was 10/15 before M5.1; adapter-gap items INJECTS, WRITES_MODEL, FK_TO,
+      prefix constants, and hey-api HTTP_CALLS are closed at this pin; failed calibration exit 1
+      remains valid while that one assertion fails.
+      Pin is on master lineage (GitHub compare: behind_by 2, merge base equals the pin). The
+      repo targets Python 3.14; deps.py uses PEP 758 `except A, B:`, which the 3.12 indexer
+      handles via the parenthesize_bare_except rewrite. Narrow calibration of one template at
+      one commit; not evidence of general FastAPI or SQLModel accuracy.
+
+  - slug: microblog
+    kind: external
+    enabled: true
+    tier: initial
+    url: https://github.com/miguelgrinberg/microblog
+    commit: a975ef64864354867c88e0ed3a17ba7d17dca752  # pragma: allowlist secret
+    license: MIT
+    frameworks: [flask]
+    languages: [python]
+    categories: [flask, sqlalchemy]
+    size_class: small
+    assertions: repos/microblog/assertions.yaml
+    notes: >-
+      Enabled after human review (reviewer codal-tshah) of 18 source-grounded assertions: 16
+      required (must_find) plus 2 optional unsupported (relationship() has no edge type; Jinja
+      templates have no node type). Expected result is 15/16 required passed; the one required
+      failure is FK_TO for sa.ForeignKey(User.id), which the graph records as a Field property
+      but never emits as an edge. A failed calibration is a valid result. Pin equals the tip of
+      main (GitHub compare: identical). Literal blueprint url_prefix values are applied, unlike
+      the FastAPI non-literal prefix. Narrow calibration of one Flask app at one commit; not
+      evidence of general Flask or SQLAlchemy accuracy.
+
+  - slug: vercel-commerce
+    kind: external
+    enabled: false
+    tier: initial
+    url: https://github.com/vercel/commerce
+    commit: f7521d57d29f0eb3d23c1399cf9bb299d61fcd21  # pragma: allowlist secret
+    license: MIT
+    frameworks: [nextjs]
+    languages: [typescript]
+    categories: [next_app_router, ecommerce]
+    size_class: medium
+    assertions: repos/vercel-commerce/assertions.yaml
+
+  - slug: create-t3-turbo
+    kind: external
+    enabled: false
+    tier: initial
+    url: https://github.com/t3-oss/create-t3-turbo
+    commit: 8f945b7bb3bfb3ca8358d48b1ff0214079bc11ee  # pragma: allowlist secret
+    license: MIT
+    frameworks: [nextjs, t3]
+    languages: [typescript]
+    categories: [monorepo, trpc]
+    size_class: medium
+    assertions: repos/create-t3-turbo/assertions.yaml
+    notes: Static tRPC linking may be unsupported; mark assertions optional/unsupported as needed.
+
+  - slug: django-rest-framework
+    kind: external
+    enabled: false
+    tier: initial
+    url: https://github.com/encode/django-rest-framework
+    commit: fc140ed6a95d3233b336595733901c123e1c1a52  # pragma: allowlist secret
+    license: BSD-3-Clause
+    frameworks: [django, drf]
+    languages: [python]
+    categories: [viewsets, serializers]
+    size_class: large
+    assertions: repos/django-rest-framework/assertions.yaml

@@ -7,9 +7,9 @@ from pathlib import Path
 
 from ci_core.config import project_dir
 from ci_core.db import GraphStore, new_id
+from ci_core.fingerprints import load_fingerprints, save_fingerprints
 from ci_core.models import IndexJobRecord, JobStatus, ProjectRecord, utcnow
 from ci_core.registry import load_registry, register_project
-from ci_core.fingerprints import load_fingerprints, save_fingerprints
 from ci_indexer.analyzers import analyze_project
 from ci_indexer.changes import ChangeSet, classify_changes
 from ci_parsers import git_head_sha
@@ -25,6 +25,39 @@ def _index_lock(project_id: str) -> threading.Lock:
         if project_id not in _index_locks:
             _index_locks[project_id] = threading.Lock()
         return _index_locks[project_id]
+
+
+def _try_process_lock(project_id: str):
+    """Cross-process lock (CLI, post-commit hook, API workers all write the same database).
+
+    Returns the locked file handle (close it to release), None where ``fcntl`` is unavailable
+    (Windows: only the in-process lock applies), or False when another process holds it.
+    """
+    try:
+        import fcntl
+    except ImportError:
+        return None
+    fh = (project_dir(project_id) / "index.lock").open("a")  # held until released
+    try:
+        fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        fh.close()
+        return False
+    return fh
+
+
+def index_in_progress(project_id: str) -> bool:
+    """True while any process (API, CLI, git hook) is indexing this project. Used to refuse
+    deleting a project mid-index."""
+    lock = _index_lock(project_id)
+    if lock.locked():
+        return True
+    fh = _try_process_lock(project_id)
+    if fh is False:
+        return True
+    if fh is not None:
+        fh.close()
+    return False
 
 
 class IndexPipeline:
@@ -54,7 +87,14 @@ class IndexPipeline:
 
         project_analysis = analyze_project(self.project_id, root)
         analysis = project_analysis.result
-        log.info("analyzed %s: %d files, %d nodes, %d edges", project.name, len(analysis.files), len(analysis.nodes), len(analysis.edges), extra={"project_id": self.project_id, "phase": "analyze"})
+        log.info(
+            "analyzed %s: %d files, %d nodes, %d edges",
+            project.name,
+            len(analysis.files),
+            len(analysis.nodes),
+            len(analysis.edges),
+            extra={"project_id": self.project_id, "phase": "analyze"},
+        )
         version = project_analysis.version
         previous = load_fingerprints(self.project_id)
         counts = self.store.counts()
@@ -66,7 +106,12 @@ class IndexPipeline:
             graph_is_empty=counts["nodes"] == 0,
         )
         commit = git_head_sha(root)
-        log.info("change level %s: %s", changes.level, changes.reason, extra={"project_id": self.project_id, "phase": "classify"})
+        log.info(
+            "change level %s: %s",
+            changes.level,
+            changes.reason,
+            extra={"project_id": self.project_id, "phase": "classify"},
+        )
 
         if changes.level == "SKIP":
             project.commit_sha = commit
@@ -74,9 +119,7 @@ class IndexPipeline:
             self.store.upsert_project(project)
             register_project(project)
             if previous:
-                save_fingerprints(
-                    self.project_id, previous["files"], adapter_version=version, commit_sha=commit
-                )
+                save_fingerprints(self.project_id, previous["files"], adapter_version=version, commit_sha=commit)
             job.status = JobStatus.COMPLETED
             job.progress = 1.0
             job.message = "Index already up to date (no file changes)"
@@ -139,9 +182,7 @@ class IndexPipeline:
         return changes
 
 
-def create_project_from_path(
-    path: Path, *, git_url: str | None = None, project_id: str | None = None
-) -> ProjectRecord:
+def create_project_from_path(path: Path, *, git_url: str | None = None, project_id: str | None = None) -> ProjectRecord:
     path = path.resolve()
     if project_id is None:
         existing = next((p for p in load_registry() if p.root_path == str(path)), None)
@@ -150,7 +191,7 @@ def create_project_from_path(
     previous = store.get_project()
     record = ProjectRecord(
         id=project_id,
-        name=path.name,
+        name=previous.name if previous and previous.name else path.name,  # keep a rename across re-index
         root_path=str(path),
         git_url=git_url or (previous.git_url if previous else None),
         commit_sha=previous.commit_sha if previous else None,
@@ -164,17 +205,38 @@ def create_project_from_path(
 
 def create_project_from_git(git_url: str, work_root: Path | None = None) -> ProjectRecord:
     from ci_core.config import get_data_dir
-    from ci_parsers import clone_git_repo
+    from ci_core.settings import get_settings
+    from ci_parsers import GitCloneError, check_git_access, clone_git_repo, normalize_github_url, parse_github_url
 
-    slug = git_url.rstrip("/").split("/")[-1].replace(".git", "")
-    dest = (work_root or get_data_dir() / "sources") / slug
-    clone_git_repo(git_url, dest)
+    git_url = normalize_github_url(git_url)
+    parsed = parse_github_url(git_url)
+    repo = (parsed[1] if parsed else git_url.rstrip("/").split("/")[-1]).removesuffix(".git")
+    sources = work_root or get_data_dir() / "sources"
+    dest = sources / (f"{parsed[0]}__{repo}" if parsed else repo)
+    legacy = sources / repo  # clones made before owner-qualified folders; reuse when it is the same remote
+    if not dest.exists() and legacy.is_dir() and _origin_url(legacy) == git_url:
+        dest = legacy
+    token = get_settings().github_token
+    if not (dest / ".git").exists():  # fresh clone: fail fast with a clear reason (re-analysis works offline)
+        access = check_git_access(git_url, token=token)
+        if not access["ok"]:
+            raise GitCloneError(f"cannot access repository: {access['reason']}")
+    clone_git_repo(git_url, dest, token=token)
     return create_project_from_path(dest, git_url=git_url)
 
 
-def run_index_job(
-    project_id: str, *, incremental: bool = False, job_id: str | None = None
-) -> IndexJobRecord:
+def _origin_url(root: Path) -> str | None:
+    import subprocess
+
+    from ci_parsers import normalize_github_url
+
+    result = subprocess.run(
+        ["git", "-C", str(root), "remote", "get-url", "origin"], capture_output=True, text=True, check=False
+    )
+    return normalize_github_url(result.stdout.strip()) if result.returncode == 0 else None
+
+
+def run_index_job(project_id: str, *, incremental: bool = False, job_id: str | None = None) -> IndexJobRecord:
     """Run an index job. `incremental=False` forces a full rebuild; True skips unchanged work."""
     store = GraphStore(project_id)
     job = (store.get_job(job_id) if job_id else None) or store.create_job()
@@ -186,7 +248,12 @@ def run_index_job(
         return job
 
     lock = _index_lock(project_id)
-    if not lock.acquire(blocking=False):
+    process_lock = False
+    if lock.acquire(blocking=False):
+        process_lock = _try_process_lock(project_id)
+        if process_lock is False:
+            lock.release()
+    if process_lock is False:
         job.status = JobStatus.FAILED
         job.error = "another index is already running for this project"
         job.message = "Index failed"
@@ -196,12 +263,14 @@ def run_index_job(
     try:
         try:
             IndexPipeline(project_id).run(job, force=not incremental)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             log.exception("index failed", extra={"project_id": project_id, "job_id": job.id})
             job.status = JobStatus.FAILED
             job.error = str(exc)
             job.message = "Index failed"
             store.update_job(job)
     finally:
+        if process_lock is not None:
+            process_lock.close()
         lock.release()
     return job

@@ -1,0 +1,250 @@
+version: 1
+repo: healthchecks
+reviewer: codal-tshah
+reviewer_status: human_reviewed
+notes: |
+  Source anchors verified via `git show c1039ad23395162c5e2f17d324d8ccdaa60a1d14:<path>`
+  against `$CI_DATA_DIR/sources/benchmarks/healthchecks` (HEAD equals pin; clean tree).
+
+  Check model has no direct ForeignKey to django.contrib.auth.models.User: class Check
+  at hc/api/models.py line 192; field declarations lines 193-223 list only `project =
+  models.ForeignKey(Project, models.CASCADE)` at line 198 (no User field). Module imports
+  User at line 18 for other APIs; indirect ownership is via Project.owner → User
+  (hc/accounts/models.py line 459), not Check → User.
+
+  hc-check-no-direct-fk-user is marked unsupported: indexed graph cannot resolve User
+  reliably, and evaluate_one negative treats inner edge_exists failure as pass (see harness
+  evaluate._eval_negative), which is not distinguishable from a resolved User with no FK edge.
+
+  Nested URL gap (indexer, not asserted): api_urls lines 48-72 (e.g. checks/ at 49,
+  checks/<uuid:code> → views.single at 50); mounted at urlpatterns lines 79-81 under
+  api/v1|v2|v3/. Those handlers exist but lack ROUTES_TO in the current graph.
+
+assertions:
+  - id: hc-endpoint-ping-uuid
+    kind: node_exists
+    classification: must_find
+    reviewer_status: human_reviewed
+    spec:
+      entity:
+        type: Endpoint
+        name: ping/<uuid:code>
+        path: hc/api/urls.py
+      source_justification:
+        file: hc/api/urls.py
+        line: 75
+        note: path("ping/<uuid:code>", views.ping),
+
+  - id: hc-route-ping-to-handler
+    kind: edge_exists
+    classification: must_find
+    reviewer_status: human_reviewed
+    spec:
+      source:
+        type: Endpoint
+        name: ping/<uuid:code>
+        path: hc/api/urls.py
+      target:
+        qualified_name: hc.api.views.ping
+      edge:
+        type: ROUTES_TO
+        direction: out
+      source_justification:
+        file: hc/api/urls.py
+        line: 75
+        note: same path() binds endpoint to views.ping
+
+  - id: hc-endpoint-ping-slug
+    kind: node_exists
+    classification: must_find
+    reviewer_status: human_reviewed
+    spec:
+      entity:
+        type: Endpoint
+        name: ping/<slug:ping_key>/<slug:slug>
+        path: hc/api/urls.py
+      source_justification:
+        file: hc/api/urls.py
+        line: 77
+        note: path("ping/<slug:ping_key>/<slug:slug>", views.ping_by_slug),
+
+  - id: hc-route-ping-slug-to-handler
+    kind: edge_exists
+    classification: must_find
+    reviewer_status: human_reviewed
+    spec:
+      source:
+        type: Endpoint
+        name: ping/<slug:ping_key>/<slug:slug>
+        path: hc/api/urls.py
+      target:
+        qualified_name: hc.api.views.ping_by_slug
+      edge:
+        type: ROUTES_TO
+        direction: out
+      source_justification:
+        file: hc/api/urls.py
+        line: 77
+
+  - id: hc-handler-ping-qualified
+    kind: node_exists
+    classification: must_find
+    reviewer_status: human_reviewed
+    spec:
+      entity:
+        qualified_name: hc.api.views.ping
+      source_justification:
+        file: hc/api/views.py
+        line: 198
+        note: def ping( — decorators at lines 196-197
+
+  - id: hc-ping-reads-check-model
+    kind: edge_exists
+    classification: must_find
+    reviewer_status: human_reviewed
+    spec:
+      source:
+        qualified_name: hc.api.views.ping
+      target:
+        type: Model
+        name: Check
+        path: hc/api/models.py
+      edge:
+        type: READS_MODEL
+        direction: out
+      source_justification:
+        file: hc/api/views.py
+        line: 207
+        note: check = Check.objects.get(code=code)
+
+  - id: hc-ping-by-slug-reads-check
+    kind: edge_exists
+    classification: must_find
+    reviewer_status: human_reviewed
+    spec:
+      source:
+        qualified_name: hc.api.views.ping_by_slug
+      target:
+        type: Model
+        name: Check
+        path: hc/api/models.py
+      edge:
+        type: READS_MODEL
+        direction: out
+      source_justification:
+        file: hc/api/views.py
+        line: 277
+        note: check = Check.objects.get(slug=slug, project__ping_key=ping_key); handler def at line 265
+
+  - id: hc-model-check
+    kind: node_exists
+    classification: must_find
+    reviewer_status: human_reviewed
+    spec:
+      entity:
+        type: Model
+        name: Check
+        path: hc/api/models.py
+      source_justification:
+        file: hc/api/models.py
+        line: 192
+        note: "class Check(models.Model)"
+
+  - id: hc-fk-ping-to-check
+    kind: edge_exists
+    classification: must_find
+    reviewer_status: human_reviewed
+    spec:
+      source:
+        type: Model
+        name: Ping
+        path: hc/api/models.py
+      target:
+        type: Model
+        name: Check
+        path: hc/api/models.py
+      edge:
+        type: FK_TO
+        direction: out
+      source_justification:
+        file: hc/api/models.py
+        line: 691
+        note: owner = models.ForeignKey(Check, models.CASCADE) on class Ping (line 688)
+
+  - id: hc-fk-check-to-project
+    kind: edge_exists
+    classification: must_find
+    reviewer_status: human_reviewed
+    spec:
+      source:
+        type: Model
+        name: Check
+        path: hc/api/models.py
+      target:
+        type: Model
+        name: Project
+        path: hc/accounts/models.py
+      edge:
+        type: FK_TO
+        direction: out
+      source_justification:
+        file: hc/api/models.py
+        line: 198
+        note: project = models.ForeignKey(Project, models.CASCADE)
+
+  - id: hc-ping-route-not-single-handler
+    kind: negative
+    classification: must_not_find
+    reviewer_status: human_reviewed
+    review_caveat: |
+      Narrow negative regression guard only. hc.api.views.single has no inbound ROUTES_TO
+      in the current graph (nested api_urls includes are not linked), so this is not evidence
+      of complete nested-include route coverage.
+    spec:
+      assertion:
+        kind: edge_exists
+        spec:
+          source:
+            type: Endpoint
+            name: ping/<uuid:code>
+            path: hc/api/urls.py
+          target:
+            qualified_name: hc.api.views.single
+          edge:
+            type: ROUTES_TO
+            direction: out
+      source_justification:
+        file: hc/api/urls.py
+        line: 75
+        note: |
+          UUID ping uses views.ping (line 75). views.single is registered at api_urls line 50
+          (checks/<uuid:code>), included under path("api/v1|v2|v3/", include(api_urls)) at 79-81.
+          Graph test expects no ROUTES_TO from ping/<uuid:code> endpoint to hc.api.views.single.
+
+  - id: hc-check-no-direct-fk-user
+    kind: negative
+    classification: optional
+    reviewer_status: proposed
+    unsupported: |
+      Not graph-testable with current index and evaluator: inner edge_exists fails when User
+      target cannot be resolved (or mismatches UserAnnotations), and _eval_negative maps any
+      inner failure to pass — indistinguishable from true FK absence. Source-level absence
+      documented in document notes (Check fields 193-223; only project FK at 198).
+    spec:
+      assertion:
+        kind: edge_exists
+        spec:
+          source:
+            type: Model
+            name: Check
+            path: hc/api/models.py
+          target:
+            type: Model
+            name: User
+          edge:
+            type: FK_TO
+            direction: out
+      source_justification:
+        file: hc/api/models.py
+        line: 198
+        note: field block 193-223 — sole FK is project; no ForeignKey(User) on Check

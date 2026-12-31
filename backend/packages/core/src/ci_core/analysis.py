@@ -16,7 +16,7 @@ entry-point group (see ``ci_indexer.analyzers``) and only need to satisfy
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Protocol, runtime_checkable
@@ -87,8 +87,8 @@ def route_segments(route: str) -> tuple[str, ...]:
     path = path.split("?", 1)[0].split("#", 1)[0]
     path = path.lstrip("^").rstrip("$")
     out: list[str] = []
-    for seg in path.split("/"):
-        seg = seg.strip()
+    for segment in path.split("/"):
+        seg = segment.strip()
         if not seg:
             continue
         if any(p.match(seg) for p in _PARAM_PATTERNS) or "${" in seg:
@@ -114,7 +114,7 @@ def _match_score(call: tuple[str, ...], route: tuple[str, ...], *, require_liter
         return None
     score = 0
     literal_hits = 0
-    for a, b in zip(call, route):
+    for a, b in zip(call, route, strict=False):
         if a == b:
             score += 2 if a == "{}" else 3
             literal_hits += a != "{}"
@@ -133,28 +133,43 @@ def _common_dirs(a: str | None, b: str | None) -> int:
     if not a or not b:
         return 0
     n = 0
-    for x, y in zip(a.split("/")[:-1], b.split("/")[:-1]):
+    for x, y in zip(a.split("/")[:-1], b.split("/")[:-1], strict=False):
         if x != y:
             break
         n += 1
     return n
 
 
+def _method_match_rank(method: str | None, methods: list[str]) -> int:
+    if not method:
+        return 0
+    mu = method.upper()
+    if mu in methods:
+        return 2
+    if "ANY" in methods:
+        return 1
+    return 0
+
+
 def match_endpoint(
     url: str, method: str | None, endpoints: Sequence[NodeRecord], *, near: str | None = None
-) -> tuple[NodeRecord, float] | None:
+) -> tuple[NodeRecord, float, str] | None:
     """Best Endpoint for a request path. A leading prefix segment (``/api`` behind a dev
     proxy) may be dropped from either side, at lower confidence. Ties prefer the endpoint
     sharing the most directories with `near` (the caller's file) — the same service in a monorepo."""
     call = route_segments(url)
     if not call:
         return None
-    best: tuple[int, float, int, NodeRecord] | None = None
+    best: tuple[int, float, int, int, NodeRecord] | None = None
+    tied = 0
     for ep in endpoints:
         route = route_segments(str(ep.properties.get("route") or ep.name))
         methods = [m.upper() for m in ep.properties.get("methods") or []]
-        if method and methods and method.upper() not in methods:
-            continue
+        if method and methods:
+            mu = method.upper()
+            if mu not in methods and "ANY" not in methods:
+                continue
+        method_rank = _method_match_rank(method, methods)
         variants = [(call, route, 0.9, False)]
         if len(call) > 1:
             variants.append((call[1:], route, 0.65, True))
@@ -164,12 +179,23 @@ def match_endpoint(
             score = _match_score(c, r, require_literal=strict)
             if score is None or score == 0:
                 continue
-            cand = (score, conf, _common_dirs(near, ep.source_path), ep)
-            if best is None or cand[:3] > best[:3]:
+            cand = (score, conf, method_rank, _common_dirs(near, ep.source_path), ep)
+            if best is None or cand[:4] > best[:4]:
                 best = cand
+                tied = 1
+            elif cand[:4] == best[:4]:
+                tied += 1
     if best is None:
         return None
-    return best[3], best[1]
+    conf = best[1]
+    if tied > 1:
+        conf = min(conf, 0.68)
+        variant = "ambiguous"
+    elif conf < 0.9:
+        variant = "proxy_prefix"
+    else:
+        variant = "literal"
+    return best[4], conf, variant
 
 
 # --------------------------------------------------------------------------- merging
@@ -203,7 +229,7 @@ def merge_results(project_id: str, results: Sequence[AnalysisResult]) -> Analysi
     return merged
 
 
-def link_http_calls(project_id: str, result: AnalysisResult, node_id_fn) -> dict[str, int]:
+def link_http_calls(project_id: str, result: AnalysisResult, node_id_fn: Callable[..., str]) -> dict[str, int]:
     """Resolve `result.http_calls` into HTTP_CALLS (to endpoints) and DEPENDS_ON (to hosts) edges.
 
     `node_id_fn(*parts)` builds stable ids (injected to keep core free of parser deps).
@@ -227,15 +253,21 @@ def link_http_calls(project_id: str, result: AnalysisResult, node_id_fn) -> dict
         target_id: str | None = None
         edge_type = EdgeType.HTTP_CALLS
         confidence = call.confidence
+        match_variant: str | None = None
         if local_host:
             hit = match_endpoint(call.url, call.method, endpoints, near=call.source_path)
             if hit:
-                target_id = hit[0].id
-                confidence = min(call.confidence, hit[1])
+                ep, match_conf, variant = hit
+                target_id = ep.id
+                confidence = min(call.confidence, match_conf)
+                match_variant = variant
                 record["endpoint_id"] = target_id
-                record["endpoint"] = hit[0].name
+                record["endpoint"] = ep.name
+                record["match_variant"] = variant
                 stats["linked"] += 1
             else:
+                match_variant = "unresolved"
+                record["match_variant"] = "unresolved"
                 stats["unresolved"] += 1
         elif host:
             target_id = node_id_fn(project_id, "external", host)
@@ -258,6 +290,8 @@ def link_http_calls(project_id: str, result: AnalysisResult, node_id_fn) -> dict
                 nodes[target_id] = svc
                 result.nodes.append(svc)
             edge_type = EdgeType.DEPENDS_ON
+            match_variant = "external"
+            record["match_variant"] = "external"
             record["external_host"] = host
             stats["external"] += 1
 
@@ -279,7 +313,12 @@ def link_http_calls(project_id: str, result: AnalysisResult, node_id_fn) -> dict
                 start_line=call.line,
                 extractor="http.linker",
                 confidence=confidence,
-                properties={"method": call.method, "url": call.url, "relation": "http"},
+                properties={
+                    "method": call.method,
+                    "url": call.url,
+                    "relation": "http",
+                    **({"match_variant": match_variant} if match_variant else {}),
+                },
             )
         )
     return stats

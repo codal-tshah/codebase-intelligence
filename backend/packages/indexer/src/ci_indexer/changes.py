@@ -122,9 +122,9 @@ def compute_freshness(project_id: str, root: Path) -> dict[str, Any]:
 
     old: dict[str, dict[str, Any]] = previous.get("files", {})
     current: dict[str, str] = {}
-    from ci_indexer.analyzers import list_project_files
+    from ci_indexer.analyzers import list_project_files, project_ignore
 
-    for f in list_project_files(root):
+    for f in list_project_files(root, project_ignore(project_id)):
         current[f.relative_to(root).as_posix()] = file_sha256(f)
 
     changed = sorted(
@@ -144,7 +144,11 @@ def compute_freshness(project_id: str, root: Path) -> dict[str, Any]:
     if not changed and head == indexed_commit:
         return {**base, "status": "fresh", "message": "Index matches the current code."}
     if not changed:
-        return {**base, "status": "fresh", "message": "Index matches the current code (commit moved without source changes)."}
+        return {
+            **base,
+            "status": "fresh",
+            "message": "Index matches the current code (commit moved without source changes).",
+        }
 
     uncommitted = git_dirty_files(root)
     if head and head == indexed_commit and uncommitted is not None:

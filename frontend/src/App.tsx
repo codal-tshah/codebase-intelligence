@@ -1,28 +1,30 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
-import { flushSync } from "react-dom";
 import {
   Background,
   BackgroundVariant,
   Controls,
   MiniMap,
   Panel,
+  PanOnScrollMode,
   ReactFlow,
   ReactFlowProvider,
   useEdgesState,
   useNodesState,
   useReactFlow,
+  useStore,
   type Edge,
   type Node,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import {
-  ArrowLeft,
+  Activity,
   BookOpen,
   Check,
-  ChevronsLeft,
-  Download,
   Filter,
+  FolderCog,
+  Focus,
   GitFork,
+  Lightbulb,
   Link as LinkIcon,
   MessageSquare,
   PanelRightClose,
@@ -33,8 +35,13 @@ import {
   Search,
   X,
 } from "lucide-react";
-import { API, getJson, postJson } from "./api";
+import { getJson, postJson } from "./api";
+import { ApiKeyPrompt } from "./components/ApiKeyPrompt";
+import { ApiEndpointList } from "./components/ApiEndpointList";
 import { ArchNode, LaneLabel } from "./components/ArchNode";
+import { RoutedEdge } from "./components/RoutedEdge";
+import { EdgeLegend } from "./components/EdgeLegend";
+import { ExportMenu } from "./components/ExportMenu";
 import { ChatPanel } from "./components/ChatPanel";
 import { CommandPalette, type PaletteAction } from "./components/CommandPalette";
 import { EndpointsPanel } from "./components/EndpointsPanel";
@@ -44,14 +51,22 @@ import { IngestPanel } from "./components/IngestPanel";
 import { Inspector } from "./components/Inspector";
 import { LayerLegend } from "./components/LayerLegend";
 import { PathPanel } from "./components/PathPanel";
+import { SuggestionsPanel } from "./components/SuggestionsPanel";
 import { ProjectSummaryCard, type ProjectSummary } from "./components/ProjectSummaryCard";
 import { TourPanel } from "./components/TourPanel";
-import { buildFlow, type ArchNodeData, type Overlay } from "./flow";
+import { TraceControl } from "./components/TraceControl";
+import { ProjectSwitcher } from "./components/ProjectSwitcher";
+import { ProjectsPage } from "./components/ProjectsPage";
+import { SavedViewsMenu } from "./components/SavedViewsMenu";
+import { runIndexJob } from "./indexJobs";
+import { ExploreToolbar } from "./explore/ExploreToolbar";
+import { DEFAULT_TRACE, type TraceSettings } from "./trace";
+import { type ArchNodeData, type Overlay } from "./flow";
 import { ExploreGraphCache, exploreCacheKey } from "./explore/exploreGraphCache";
 import { decodeExpandedIds, encodeExpandedIds } from "./explore/hash";
-import { layoutExploreNodes } from "./explore/layoutExplore";
+import { useExploreLayout, type ExploreFitReason } from "./explore/useExploreLayout";
 import { createExploreState, exploreReducer } from "./explore/useExploreState";
-import { DEFAULT_LAYERS, VIEW_META } from "./graphTheme";
+import { DEFAULT_LAYERS, VIEW_META, zoomBucket } from "./graphTheme";
 import { ViewIcon } from "./icons";
 import type {
   EndpointInfo,
@@ -59,22 +74,24 @@ import type {
   GraphPayload,
   UnderlyingEdgesPayload,
   ImpactReport,
-  NeighborhoodPayload,
   Job,
   Layer,
   GraphEdge,
   NodeDetail,
   PathResult,
   Project,
+  ProjectOverview,
   SearchHit,
   SourceSnippet,
   TourStep,
   ViewInfo,
 } from "./types";
 
+const ZOOM_KEYS = ["Meta", "Control"];
 const NODE_TYPES = { arch: ArchNode, lane: LaneLabel };
+const EDGE_TYPES = { routed: RoutedEdge };
 
-type RightTab = "inspector" | "endpoints" | "tour" | "impact" | "path" | "assistant";
+type RightTab = "inspector" | "endpoints" | "tour" | "impact" | "path" | "assistant" | "suggestions";
 /** Primary tabs first; analysis tools are quieter and also reachable from ⌘K and node actions. */
 const TABS: { id: RightTab; label: string; secondary?: boolean }[] = [
   { id: "inspector", label: "Details" },
@@ -83,6 +100,7 @@ const TABS: { id: RightTab; label: string; secondary?: boolean }[] = [
   { id: "tour", label: "Tour", secondary: true },
   { id: "impact", label: "Impact", secondary: true },
   { id: "path", label: "Path", secondary: true },
+  { id: "suggestions", label: "Improve", secondary: true },
 ];
 
 function readPref<T>(key: string, fallback: T): T {
@@ -129,7 +147,9 @@ const FALLBACK_BEST: Record<string, string> = {
 
 // ------------------------------------------------------------------ deep links
 
-type HashState = { p?: string; v?: string; n?: string; f?: string; e?: string };
+type HashState = { p?: string; v?: string; n?: string; f?: string; e?: string; t?: string };
+
+const VIEWS_WITH_TEST_FILTER = new Set(["integrations", "call-graph", "architecture", "explore"]);
 
 function readHash(): HashState {
   const raw = window.location.hash.replace(/^#\/?/, "");
@@ -140,6 +160,7 @@ function readHash(): HashState {
     n: params.get("n") ?? undefined,
     f: params.get("f") ?? undefined,
     e: params.get("e") ?? undefined,
+    t: params.get("t") ?? undefined,
   };
 }
 
@@ -148,24 +169,6 @@ function writeHash(state: HashState) {
   for (const [k, v] of Object.entries(state)) if (v) params.set(k, v);
   const next = `#/${params.toString()}`;
   if (window.location.hash !== next) window.history.replaceState(null, "", next);
-}
-
-/** Keep ELK positions/dimensions; apply latest highlight/selection styling from a fresh `buildFlow`. */
-function mergeExploreLayoutPositions(
-  laidOut: Node<ArchNodeData>[],
-  styled: { nodes: Node<ArchNodeData>[]; edges: Edge[] },
-): { nodes: Node<ArchNodeData>[]; edges: Edge[] } {
-  const posById = new Map(laidOut.map((n) => [n.id, n.position]));
-  const dimById = new Map(
-    laidOut.map((n) => [n.id, { width: n.width as number | undefined, height: n.height as number | undefined }]),
-  );
-  const nodes = styled.nodes.map((n) => {
-    const p = posById.get(n.id);
-    const d = dimById.get(n.id);
-    if (!p) return n;
-    return { ...n, position: p, width: d?.width ?? n.width, height: d?.height ?? n.height };
-  });
-  return { nodes, edges: styled.edges };
 }
 
 // ---------------------------------------------------------------- overlays
@@ -192,13 +195,21 @@ function impactToPayload(r: ImpactReport): GraphPayload {
 function pathToPayload(r: PathResult): GraphPayload {
   return {
     view: "path",
-    nodes: r.nodes.map((n) => ({ id: n.id, label: n.name, node_type: n.node_type, source_path: n.source_path, layer: n.layer })),
+    nodes: r.nodes.map((n) => ({
+      id: n.id,
+      label: n.name,
+      node_type: n.node_type,
+      source_path: n.source_path,
+      layer: n.layer,
+    })),
     edges: r.edges,
   };
 }
 
 function Dashboard() {
-  const { fitView, fitBounds, getNodes } = useReactFlow();
+  const { fitView, getNodes } = useReactFlow();
+  // Semantic zoom: re-render only when the zoom crosses a level, not on every wheel tick.
+  const zoomLevel = useStore((st) => zoomBucket(st.transform[2]));
   const initialHash = useRef<HashState>(readHash());
   const viewChosenRef = useRef<boolean>(Boolean(initialHash.current.v));
   const [projects, setProjects] = useState<Project[]>([]);
@@ -211,6 +222,7 @@ function Dashboard() {
   const [graphLoading, setGraphLoading] = useState(false);
   const [graphError, setGraphError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const [showTests, setShowTests] = useState(initialHash.current.t === "1");
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [exploreState, exploreDispatch] = useReducer(
@@ -220,7 +232,6 @@ function Dashboard() {
   );
   const exploreExpanded = exploreState.expanded;
   const exploreChildOffsets = exploreState.childOffsets;
-  const [exploreNeighborIds, setExploreNeighborIds] = useState<Set<string> | null>(null);
   const [exploreLoadingId, setExploreLoadingId] = useState<string | null>(null);
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
   const [exploreEdgeDetail, setExploreEdgeDetail] = useState<{
@@ -229,14 +240,14 @@ function Dashboard() {
     loading: boolean;
   } | null>(null);
   const exploreGraphCache = useRef(new ExploreGraphCache(20));
-  const exploreLaidOutFlowRef = useRef<{ nodes: Node<ArchNodeData>[]; edges: Edge[]; gen: number } | null>(null);
-  const exploreLayoutGenRef = useRef(0);
-  const exploreSelectedIdRef = useRef<string | null>(null);
-  exploreSelectedIdRef.current = selectedId;
   const exploreClickTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const exploreLastToggleId = useRef<string | null>(null);
-  const exploreFitReason = useRef<"initial" | "view" | "reset" | null>(null);
-  const [focusDepth, setFocusDepth] = useState(1);
+  const exploreFitReason = useRef<ExploreFitReason>(null);
+  const [trace, setTrace] = useState<TraceSettings>(DEFAULT_TRACE);
+  const [levelBusy, setLevelBusy] = useState(false);
+  const [levelNote, setLevelNote] = useState<string | null>(null);
+  const [dimUnrelated, setDimUnrelated] = useState<boolean>(() => readPref("ci.dimUnrelated", true));
+  useEffect(() => writePref("ci.dimUnrelated", dimUnrelated), [dimUnrelated]);
   const [detail, setDetail] = useState<NodeDetail | null>(null);
   const [source, setSource] = useState<SourceSnippet | null>(null);
   const [highlight, setHighlight] = useState<[number, number] | null>(null);
@@ -259,6 +270,14 @@ function Dashboard() {
   const [reindexing, setReindexing] = useState(false);
 
   const [ingestBusy, setIngestBusy] = useState(false);
+  const [ingestProgress, setIngestProgress] = useState<string | null>(null);
+  const [showProjects, setShowProjects] = useState<false | "projects" | "activity" | "status">(false);
+  const [overview, setOverview] = useState<ProjectOverview[] | null>(null);
+  const refreshOverview = useCallback(() => {
+    getJson<ProjectOverview[]>("/projects/overview")
+      .then(setOverview)
+      .catch(() => undefined);
+  }, []);
   const [ingestError, setIngestError] = useState<string | null>(null);
   const [showIngest, setShowIngest] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -272,11 +291,23 @@ function Dashboard() {
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
 
   const activeProject = projects.find((p) => p.id === projectId);
+  const traceCounts = useMemo(() => {
+    let up = 0;
+    let down = 0;
+    for (const n of nodes) {
+      const r = n.data?.traceRole;
+      if (r === "up" || r === "both") up++;
+      if (r === "down" || r === "both") down++;
+    }
+    return { up, down };
+  }, [nodes]);
   const currentView = views.find((v) => v.id === view);
 
   // ---- bootstrap -----------------------------------------------------------------------------
   useEffect(() => {
-    getJson<Layer[]>("/layers").then(setLayers).catch(() => undefined);
+    getJson<Layer[]>("/layers")
+      .then(setLayers)
+      .catch(() => undefined);
     getJson<Project[]>("/projects")
       .then((data) => {
         setProjects(data);
@@ -286,7 +317,8 @@ function Dashboard() {
         setShowIngest(data.length === 0);
       })
       .catch(() => setShowIngest(true));
-  }, []);
+    refreshOverview();
+  }, [refreshOverview]);
 
   const loadSummary = useCallback(async (id: string) => {
     setSummaryLoading(true);
@@ -319,8 +351,30 @@ function Dashboard() {
     void loadFreshness(projectId);
     const onFocus = () => void loadFreshness(projectId);
     window.addEventListener("focus", onFocus);
-    return () => window.removeEventListener("focus", onFocus);
+    // Poll while visible so a `git pull` (stale badge) or a re-index done elsewhere (git hook,
+    // auto-refresh, CLI) shows up without a manual reload.
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") void loadFreshness(projectId);
+    }, 30_000);
+    return () => {
+      window.removeEventListener("focus", onFocus);
+      window.clearInterval(timer);
+    };
   }, [projectId, loadSummary, loadFreshness]);
+
+  // The index was rebuilt outside this tab (hook / auto-refresh / CLI): reload views and summary.
+  const lastIndexedAt = useRef<{ id: string; at?: string } | null>(null);
+  useEffect(() => {
+    const at = freshness?.indexed_at;
+    const prev = lastIndexedAt.current;
+    lastIndexedAt.current = { id: projectId, at };
+    if (prev && prev.id === projectId && prev.at && at && prev.at !== at) {
+      exploreGraphCache.current = new ExploreGraphCache(20);
+      setReloadKey((k) => k + 1);
+      void loadSummary(projectId);
+      refreshOverview();
+    }
+  }, [freshness?.indexed_at, projectId, loadSummary, refreshOverview]);
 
   // view catalog (availability depends on what the analyzers found in this project)
   useEffect(() => {
@@ -330,7 +384,7 @@ function Dashboard() {
         setViews(catalog);
         setView((current) => {
           const cur = catalog.find((v) => v.id === current);
-          return cur && cur.available ? current : (catalog.find((v) => v.available)?.id ?? "layers");
+          return cur?.available ? current : (catalog.find((v) => v.available)?.id ?? "layers");
         });
       })
       .catch(() => setViews(FALLBACK_VIEWS));
@@ -352,20 +406,25 @@ function Dashboard() {
     const params = new URLSearchParams();
     if (focusNodeId) params.set("focus_node_id", focusNodeId);
     if (view === "explore") {
-      if (exploreExpanded.length) params.set("expanded", encodeExpandedIds(exploreExpanded));
+      // Full list (not the hash-capped encoding): a truncated list would silently drop expansions.
+      if (exploreExpanded.length) params.set("expanded", exploreExpanded.join(","));
       for (const [nid, off] of Object.entries(exploreChildOffsets)) {
         if (off > 0) params.append("extra_child_offsets", `${nid}=${off}`);
       }
     }
+    if (showTests && VIEWS_WITH_TEST_FILTER.has(view)) params.set("include_tests", "true");
+    // reloadKey is bumped by re-index / reload, so cached payloads from before it are never reused.
     const cacheKey =
       view === "explore"
-        ? exploreCacheKey(exploreExpanded, exploreChildOffsets)
-        : `${view}|${focusNodeId ?? ""}`;
+        ? `${projectId}|${reloadKey}|${showTests ? "t" : ""}|${exploreCacheKey(exploreExpanded, exploreChildOffsets)}`
+        : `${view}|${focusNodeId ?? ""}|${showTests ? "t" : ""}`;
     if (view === "explore") {
       const cached = exploreGraphCache.current.get(cacheKey);
       if (cached) {
         setPayload(cached);
         setGraphLoading(false);
+        // graphLoading may already be false, so the effect that clears this wouldn't re-run.
+        setExploreLoadingId(null);
         return;
       }
     }
@@ -378,7 +437,11 @@ function Dashboard() {
       })
       .catch((e) => {
         if (!cancelled) {
-          setGraphError(e instanceof Error && e.message.includes("unknown view") ? e.message : "Could not load the graph. Is the API running on port 8000?");
+          setGraphError(
+            e instanceof Error && e.message.includes("unknown view")
+              ? e.message
+              : "Could not load the graph. Is the API running on port 8000?",
+          );
           setPayload(null);
         }
       })
@@ -388,7 +451,7 @@ function Dashboard() {
     return () => {
       cancelled = true;
     };
-  }, [projectId, view, focusNodeId, exploreExpanded, exploreChildOffsets, reloadKey]);
+  }, [projectId, view, focusNodeId, exploreExpanded, exploreChildOffsets, reloadKey, showTests]);
 
   // ---- overlays (impact > path > tour/chat) --------------------------------------------------
   const special = useMemo(() => {
@@ -404,7 +467,11 @@ function Dashboard() {
       return {
         kind: "path" as const,
         payload: p,
-        overlay: { ids: new Set(p.nodes.map((n) => n.id)), order: pathResult.node_ids, edgeIds: new Set(p.edges.map((e) => e.id)) },
+        overlay: {
+          ids: new Set(p.nodes.map((n) => n.id)),
+          order: pathResult.node_ids,
+          edgeIds: new Set(p.edges.map((e) => e.id)),
+        },
       };
     }
     return null;
@@ -429,7 +496,7 @@ function Dashboard() {
       ...detail,
       node: {
         ...detail.node,
-        properties: { ...detail.node.properties, ...(gn.properties as Record<string, unknown>) },
+        properties: { ...detail.node.properties, ...gn.properties },
       },
     };
   }, [detail, view, payload]);
@@ -437,8 +504,8 @@ function Dashboard() {
   const exploreInspector = useMemo(() => {
     if (view !== "explore" || !selectedId || !payload) return undefined;
     const n = payload.nodes.find((x) => x.id === selectedId);
-    const p = n?.properties as Record<string, unknown> | undefined;
-    if (!p || !p.explore_expandable) return undefined;
+    const p = n?.properties;
+    if (!p?.explore_expandable) return undefined;
     return {
       expandable: true,
       expanded: Boolean(p.explore_expanded),
@@ -468,34 +535,6 @@ function Dashboard() {
     const counts = new Map((present ?? []).map((l) => [l.id, l.count]));
     return layers.filter((l) => counts.has(l.id)).map((l) => ({ ...l, count: counts.get(l.id) }));
   }, [layers, payload]);
-
-  const canvasNeighborHighlight =
-    selectedId && exploreNeighborIds !== null && !overlay ? exploreNeighborIds : undefined;
-
-  const canvasNeighborHighlightRef = useRef(canvasNeighborHighlight);
-  canvasNeighborHighlightRef.current = canvasNeighborHighlight;
-
-  useEffect(() => {
-    if (!selectedId || !projectId || overlay) {
-      setExploreNeighborIds(null);
-      return;
-    }
-    let cancelled = false;
-    getJson<NeighborhoodPayload>(
-      `/projects/${projectId}/graph/neighborhood?node_id=${encodeURIComponent(selectedId)}&direction=both&depth=${focusDepth}`,
-    )
-      .then((nh) => {
-        if (cancelled || nh.error) return;
-        const raw = nh.reachable_ids ?? [...nh.neighbors_in, ...nh.neighbors_out];
-        setExploreNeighborIds(new Set(raw.filter((id) => id !== selectedId)));
-      })
-      .catch(() => {
-        if (!cancelled) setExploreNeighborIds(new Set());
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [selectedId, projectId, focusDepth, overlay, payload?.nodes.length]);
 
   type ExploreCrumb = { id: string; label: string };
   const exploreBreadcrumbs = useMemo((): ExploreCrumb[] => {
@@ -549,7 +588,7 @@ function Dashboard() {
 
   const expandExploreChildrenOfSelection = useCallback(() => {
     if (!selectedId) return;
-    const p = payload?.nodes.find((x) => x.id === selectedId)?.properties as Record<string, unknown> | undefined;
+    const p = payload?.nodes.find((x) => x.id === selectedId)?.properties;
     if (!p?.explore_expandable || p.explore_expanded) return;
     toggleExploreExpand(selectedId);
   }, [selectedId, payload?.nodes, toggleExploreExpand]);
@@ -566,206 +605,79 @@ function Dashboard() {
     exploreFitReason.current = null;
   }, []);
 
-  // Non-Explore views re-render on selection (cheap dagre/lane layout + highlight). Explore keeps
-  // selection out of this effect so a click never triggers an ELK relayout.
-  const nonExploreSelectedId = displayed && displayed.view !== "explore" ? selectedId : null;
+  const exploreMeta = payload?.view === "explore" ? payload.metadata?.explore : undefined;
+  const selectedExpandable = useMemo(() => {
+    if (view !== "explore" || !selectedId || !payload) return null;
+    const n = payload.nodes.find((x) => x.id === selectedId);
+    return n?.properties?.explore_expandable ? n : null;
+  }, [view, selectedId, payload]);
 
-  /** Structure + ELK: omit selection/neighbour highlight so clicking doesn't relayout. */
-  useEffect(() => {
-    if (!displayed) {
-      setNodes([]);
-      setEdges([]);
-      exploreLaidOutFlowRef.current = null;
-      return;
-    }
-    if (displayed.view !== "explore") {
-      exploreLaidOutFlowRef.current = null;
-      const flow = buildFlow(displayed, {
-        layers,
-        hiddenLayers,
-        filter,
-        selectedId: nonExploreSelectedId,
-        overlay,
-        exploreNeighborIds: canvasNeighborHighlight ?? null,
-        selectedEdgeId,
-        exploreLoadingId,
-        onExploreToggle: toggleExploreExpand,
-        onExploreLoadMore: loadMoreStructuralPage,
-      });
-      setEdges(flow.edges);
-      setNodes(flow.nodes);
-      return;
-    }
+  /** Open the whole tree (or the selected package) down to `level`; the server applies the node budget. */
+  const expandToLevel = useCallback(
+    async (level: number) => {
+      if (!projectId) return;
+      setLevelBusy(true);
+      setLevelNote(null);
+      try {
+        const params = new URLSearchParams({ expand_to_level: String(level) });
+        if (exploreExpanded.length) params.set("expanded", exploreExpanded.join(","));
+        if (selectedExpandable) params.set("level_root", selectedExpandable.id);
+        const data = await getJson<GraphPayload>(`/projects/${projectId}/graph/explore?${params}`);
+        const meta = data.metadata?.explore;
+        const next = meta?.expanded ?? [];
+        // Seed the cache so the reducer's new expanded set renders without a second request.
+        exploreGraphCache.current.set(`${projectId}|${reloadKey}|${exploreCacheKey(next, {})}`, data);
+        exploreFitReason.current = selectedExpandable ? null : "reset";
+        if (selectedExpandable) exploreLastToggleId.current = selectedExpandable.id;
+        exploreDispatch({ type: "set", expanded: next, childOffsets: {} });
+        if (meta?.level_capped) {
+          setLevelNote(
+            `Opened to level ${meta.level_reached ?? "?"}: a full level ${(meta.level_reached ?? 1) + 1} is too big to draw, so only its busiest packages were opened. Select a package and use “Open in selection” to go deeper.`,
+          );
+        }
+      } catch (e) {
+        setLevelNote(e instanceof Error ? e.message : "Could not open levels");
+      } finally {
+        setLevelBusy(false);
+      }
+    },
+    [projectId, exploreExpanded, selectedExpandable, reloadKey],
+  );
 
-    const flow = buildFlow(displayed, {
-      layers,
-      hiddenLayers,
-      filter,
-      selectedId: exploreSelectedIdRef.current,
-      overlay,
-      exploreNeighborIds: canvasNeighborHighlightRef.current ?? null,
-      selectedEdgeId,
-      exploreLoadingId,
-      onExploreToggle: toggleExploreExpand,
-      onExploreLoadMore: loadMoreStructuralPage,
-    });
-    setEdges(flow.edges);
+  /** Keep only expansions above `level` (level 1 = just the top packages). */
+  const collapseToLevel = useCallback(
+    (level: number) => {
+      const depths = exploreMeta?.expanded_depths ?? {};
+      const keep = exploreExpanded.filter((id) => (depths[id] ?? 1) < level);
+      exploreFitReason.current = "reset";
+      setLevelNote(null);
+      exploreDispatch({ type: "set", expanded: keep, childOffsets: {} });
+    },
+    [exploreExpanded, exploreMeta],
+  );
 
-    if (!flow.exploreLayoutInput) {
-      setNodes(flow.nodes);
-      exploreLaidOutFlowRef.current = null;
-      return;
-    }
-
-    const layoutGen = ++exploreLayoutGenRef.current;
-    const firstLayout = exploreLaidOutFlowRef.current === null;
-    let cancelled = false;
-    void layoutExploreNodes(flow.exploreLayoutInput).then((pos) => {
-      if (cancelled || layoutGen !== exploreLayoutGenRef.current) return;
-      const dur = reducedMotion ? 0 : 180;
-      const withPos = flow.nodes.map((n) => {
-        const lp = pos.get(n.id);
-        if (!lp) return n;
-        return { ...n, position: { x: lp.x, y: lp.y }, width: lp.width, height: lp.height };
-      });
-      const styledFlow = buildFlow(displayed, {
-        layers,
-        hiddenLayers,
-        filter,
-        selectedId: exploreSelectedIdRef.current,
-        overlay,
-        exploreNeighborIds: canvasNeighborHighlightRef.current ?? null,
-        selectedEdgeId,
-        exploreLoadingId,
-        onExploreToggle: toggleExploreExpand,
-        onExploreLoadMore: loadMoreStructuralPage,
-      });
-      const merged = mergeExploreLayoutPositions(withPos, styledFlow);
-      exploreLaidOutFlowRef.current = { nodes: merged.nodes, edges: merged.edges, gen: layoutGen };
-
-      flushSync(() => {
-        setNodes(merged.nodes);
-        setEdges(merged.edges);
-      });
-
-      const scheduleFit = () =>
-        requestAnimationFrame(() => {
-          requestAnimationFrame(() => {
-            if (layoutGen !== exploreLayoutGenRef.current) return;
-            // While an expand/collapse is still fetching, this layout shows the *old* payload:
-            // don't move the camera or consume the toggle marker yet.
-            if (exploreLoadingId) return;
-            const tid = exploreLastToggleId.current;
-            const reason = exploreFitReason.current;
-            const fitOpts = {
-              padding: 0.18,
-              duration: dur,
-              minZoom: 0.35,
-              maxZoom: 1.6 as number | undefined,
-              nodes: merged.nodes,
-              includeHiddenNodes: true,
-            };
-            if (reason === "view" || reason === "reset") {
-              exploreFitReason.current = null;
-              void fitView(fitOpts);
-            } else if (tid) {
-              // Fit to the toggled group's own box (its children live inside it). Computed from the
-              // layout result, not from React Flow's measurements, which lag one frame after resize.
-              const byId = new Map(merged.nodes.map((x) => [x.id, x]));
-              const target = byId.get(tid);
-              const isGroup = merged.nodes.some((x) => x.parentId === tid);
-              if (target && isGroup) {
-                let x = target.position.x;
-                let y = target.position.y;
-                let parent = target.parentId ? byId.get(target.parentId) : undefined;
-                while (parent) {
-                  x += parent.position.x;
-                  y += parent.position.y;
-                  parent = parent.parentId ? byId.get(parent.parentId) : undefined;
-                }
-                const w = Number(target.width ?? target.style?.width ?? 216);
-                const h = Number(target.height ?? target.style?.height ?? 78);
-                void fitBounds({ x, y, width: w, height: h }, { padding: 0.12, duration: dur });
-              } else {
-                // Collapsed: the graph shrank, so show the whole (smaller) picture rather than empty space.
-                void fitView(fitOpts);
-              }
-              exploreLastToggleId.current = null;
-            } else if (firstLayout) {
-              void fitView(fitOpts);
-            }
-            // Otherwise (selection, edge click, loading indicator, overlay) keep the camera where the user left it.
-          });
-        });
-      scheduleFit();
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [
-    nonExploreSelectedId,
-    canvasNeighborHighlight,
+  useExploreLayout({
     displayed,
+    view,
+    projectId,
+    focusNodeId,
     layers,
     hiddenLayers,
     filter,
     overlay,
+    selectedId,
+    trace,
     selectedEdgeId,
     exploreLoadingId,
-    toggleExploreExpand,
-    loadMoreStructuralPage,
+    dimUnrelated,
+    onExploreToggle: toggleExploreExpand,
+    onExploreLoadMore: loadMoreStructuralPage,
     setNodes,
     setEdges,
     reducedMotion,
-    fitView,
-    fitBounds,
-  ]);
-
-  /** Explore only: update highlights when selection / neighbourhood changes — keep ELK positions. */
-  useEffect(() => {
-    if (view !== "explore" || !displayed || displayed.view !== "explore") return;
-    const base = exploreLaidOutFlowRef.current;
-    if (!base || base.gen !== exploreLayoutGenRef.current) return;
-    const flow = buildFlow(displayed, {
-      layers,
-      hiddenLayers,
-      filter,
-      selectedId,
-      overlay,
-      exploreNeighborIds: canvasNeighborHighlight ?? null,
-      selectedEdgeId,
-      exploreLoadingId,
-      onExploreToggle: toggleExploreExpand,
-      onExploreLoadMore: loadMoreStructuralPage,
-    });
-    const merged = mergeExploreLayoutPositions(base.nodes, flow);
-    exploreLaidOutFlowRef.current = { ...merged, gen: base.gen };
-    setNodes(merged.nodes);
-    setEdges(merged.edges);
-  }, [
-    view,
-    displayed,
-    layers,
-    hiddenLayers,
-    filter,
-    selectedId,
-    overlay,
-    canvasNeighborHighlight,
-    selectedEdgeId,
-    exploreLoadingId,
-    toggleExploreExpand,
-    loadMoreStructuralPage,
-    setNodes,
-    setEdges,
-  ]);
-
-  const exploreLayoutSig = `${projectId}|${displayed?.view}|${focusNodeId}|${displayed?.nodes.length}|${hiddenLayers.size}|${filter}`;
-  useEffect(() => {
-    if (view === "explore") return;
-    const dur = reducedMotion ? 0 : 300;
-    const t = setTimeout(() => void fitView({ padding: 0.15, duration: dur }), 60);
-    return () => clearTimeout(t);
-  }, [exploreLayoutSig, fitView, reducedMotion, view]);
+    lastToggleId: exploreLastToggleId,
+    fitReason: exploreFitReason,
+  });
 
   // ---- source --------------------------------------------------------------------------------
   const loadSource = useCallback(
@@ -800,10 +712,11 @@ function Dashboard() {
       setRightTab("inspector");
       setPanelOpen(true);
       const params = new URLSearchParams({ source: edge.source, target: edge.target });
-      if (exploreExpanded.length) params.set("expanded", encodeExpandedIds(exploreExpanded));
+      if (exploreExpanded.length) params.set("expanded", exploreExpanded.join(","));
       for (const [nid, off] of Object.entries(exploreChildOffsets)) {
         if (off > 0) params.append("extra_child_offsets", `${nid}=${off}`);
       }
+      if (showTests) params.set("include_tests", "true");
       try {
         const data = await getJson<UnderlyingEdgesPayload>(`/projects/${projectId}/graph/edges?${params}`);
         setExploreEdgeDetail({ edge, underlying: data, loading: false });
@@ -811,7 +724,7 @@ function Dashboard() {
         setExploreEdgeDetail({ edge, underlying: null, loading: false });
       }
     },
-    [projectId, exploreExpanded, exploreChildOffsets],
+    [projectId, exploreExpanded, exploreChildOffsets, showTests],
   );
 
   useEffect(() => {
@@ -820,6 +733,17 @@ function Dashboard() {
       setExploreEdgeDetail(null);
     }
   }, [view]);
+
+  /** Drop the node/edge selection (keeps the diagram, its expansions and any overlay). */
+  const clearSelection = useCallback(() => {
+    if (exploreClickTimer.current) clearTimeout(exploreClickTimer.current);
+    setSelectedId(null);
+    setDetail(null);
+    setSource(null);
+    setHighlight(null);
+    setSelectedEdgeId(null);
+    setExploreEdgeDetail(null);
+  }, []);
 
   const selectNode = useCallback(
     async (id: string) => {
@@ -909,10 +833,13 @@ function Dashboard() {
   const navigateById = useCallback(
     async (id: string) => {
       const type = detail?.neighbors[id]?.node_type;
-      if (type) return navigateTo(id, type);
+      if (type) {
+        await navigateTo(id, type);
+        return;
+      }
       try {
         const d = await getJson<NodeDetail>(`/projects/${projectId}/nodes/${id}`);
-        navigateTo(id, d.node.node_type);
+        await navigateTo(id, d.node.node_type);
       } catch {
         void selectNode(id);
       }
@@ -931,10 +858,38 @@ function Dashboard() {
 
   useEffect(() => {
     if (!projectId) return;
-    const e =
-      view === "explore" && exploreExpanded.length ? encodeExpandedIds(exploreExpanded) : undefined;
-    writeHash({ p: projectId, v: view, f: focusNodeId, n: selectedId ?? undefined, e });
-  }, [projectId, view, focusNodeId, selectedId, exploreExpanded]);
+    const e = view === "explore" && exploreExpanded.length ? encodeExpandedIds(exploreExpanded) : undefined;
+    writeHash({
+      p: projectId,
+      v: view,
+      f: focusNodeId,
+      n: selectedId ?? undefined,
+      e,
+      t: showTests ? "1" : undefined,
+    });
+  }, [projectId, view, focusNodeId, selectedId, exploreExpanded, showTests]);
+
+  // A link pasted into an open tab (or back/forward) changes only the hash: apply it.
+  // writeHash uses replaceState, which doesn't fire hashchange, so this only sees external edits.
+  useEffect(() => {
+    const onHash = () => {
+      const h = readHash();
+      if (h.p && h.p !== projectId && projects.some((p) => p.id === h.p)) setProjectId(h.p);
+      if (h.v) {
+        viewChosenRef.current = true;
+        setView(h.v);
+      }
+      setFocusNodeId(h.f);
+      setShowTests(h.t === "1");
+      exploreDispatch({ type: "set", expanded: h.e ? decodeExpandedIds(h.e) : [] });
+      if (h.n) void selectNode(h.n);
+    };
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, [projectId, projects, selectNode]);
+
+  const overlayActive = useRef(false);
+  overlayActive.current = Boolean(impact || pathResult || chatIds.length);
 
   // ⌘K / "/" palette · ⌘J ask · ⌘\ details pane · Esc clears overlays
   useEffect(() => {
@@ -953,14 +908,19 @@ function Dashboard() {
         e.preventDefault();
         setPanelOpen((o) => !o);
       } else if (e.key === "Escape" && !typing) {
-        setImpact(null);
-        setPathResult(null);
-        setChatIds([]);
+        // First Esc leaves an overlay (impact / path / chat highlight); the next clears the selection.
+        if (overlayActive.current) {
+          setImpact(null);
+          setPathResult(null);
+          setChatIds([]);
+        } else {
+          clearSelection();
+        }
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [clearSelection]);
 
   // ---- actions -------------------------------------------------------------------------------
   const resetSelection = () => {
@@ -976,7 +936,6 @@ function Dashboard() {
     setFocusNodeId(undefined);
     exploreDispatch({ type: "clearExplore" });
     exploreGraphCache.current = new ExploreGraphCache(20);
-    setExploreNeighborIds(null);
     setSelectedEdgeId(null);
     setExploreEdgeDetail(null);
   };
@@ -1001,6 +960,17 @@ function Dashboard() {
     setTourIds(step.node_ids);
   };
 
+  const pickFlowEndpoint = useCallback(
+    (ep: EndpointInfo) => {
+      setImpact(null);
+      setPathResult(null);
+      setTourIds([]);
+      setFocusNodeId(ep.id);
+      void selectNode(ep.id);
+    },
+    [selectNode],
+  );
+
   const onTraceEndpoint = (ep: EndpointInfo) => {
     setImpact(null);
     setPathResult(null);
@@ -1013,30 +983,60 @@ function Dashboard() {
   const handleAnalyze = async (target: { git_url?: string; path?: string }) => {
     setIngestBusy(true);
     setIngestError(null);
+    setIngestProgress(target.git_url ? "Cloning repository…" : "Registering project…");
     try {
-      const body = await postJson<{ project: Project; summary: ProjectSummary }>("/projects/analyze", target);
+      // Register (clone) first, then index as a background job so progress can be shown.
+      const project = await postJson<Project>("/projects", target);
+      const job: Job = await runIndexJob(project.id, {
+        incremental: false,
+        onProgress: (j) => setIngestProgress(`${Math.round((j.progress ?? 0) * 100)}% · ${j.message || "Indexing…"}`),
+      });
+      if (job.status === "failed") throw new Error(job.error ?? "Indexing failed");
       setProjects(await getJson<Project[]>("/projects"));
+      refreshOverview();
       resetSelection();
-      setProjectId(body.project.id);
-      setSummary(body.summary);
+      setProjectId(project.id);
       setShowIngest(false);
+      setShowProjects(false);
       setReloadKey((k) => k + 1);
     } catch (e) {
       setIngestError(e instanceof Error ? e.message : "Analyze failed");
     } finally {
       setIngestBusy(false);
+      setIngestProgress(null);
     }
   };
 
-  const reindex = async () => {
+  /** A project was removed (projects page): drop every cache that could still show it. */
+  const onProjectRemoved = (id: string) => {
+    exploreGraphCache.current = new ExploreGraphCache(20);
+    refreshOverview();
+    const rest = projects.filter((p) => p.id !== id);
+    setProjects(rest);
+    if (id === projectId) {
+      resetSelection();
+      setPayload(null);
+      setSummary(null);
+      setFreshness(null);
+      setNodes([]);
+      setEdges([]);
+      const next = rest[0];
+      setProjectId(next?.id ?? "");
+      writeHash(next ? { p: next.id, v: view } : {});
+      if (!next) {
+        setShowProjects(false);
+        setShowIngest(true);
+      }
+    }
+  };
+
+  const reindex = async (incremental = true) => {
     if (!projectId) return;
     setReindexing(true);
     try {
-      let job = await postJson<Job>(`/projects/${projectId}/index?incremental=true`, {});
-      while (job.status === "pending" || job.status === "running") {
-        await new Promise((r) => setTimeout(r, 700));
-        job = await getJson<Job>(`/projects/${projectId}/jobs/${job.id}`);
-      }
+      const job = await runIndexJob(projectId, { incremental });
+      exploreGraphCache.current = new ExploreGraphCache(20);
+      refreshOverview();
       if (job.status === "failed") setGraphError(job.error ?? "Re-index failed");
       setImpact(null);
       setReloadKey((k) => k + 1);
@@ -1100,19 +1100,75 @@ function Dashboard() {
   };
 
   const paletteActions: PaletteAction[] = [
-    { id: "ask", label: "Ask a question", hint: "⌘J", icon: <MessageSquare size={16} strokeWidth={1.5} aria-hidden />, run: () => openTab("assistant") },
-    { id: "routes", label: "Browse API routes", icon: <RouteIcon size={16} strokeWidth={1.5} aria-hidden />, run: () => openTab("endpoints") },
-    { id: "tour", label: "Start the guided tour", icon: <BookOpen size={16} strokeWidth={1.5} aria-hidden />, run: () => openTab("tour") },
+    {
+      id: "ask",
+      label: "Ask a question",
+      hint: "⌘J",
+      icon: <MessageSquare size={16} strokeWidth={1.5} aria-hidden />,
+      run: () => openTab("assistant"),
+    },
+    {
+      id: "routes",
+      label: "Browse API routes",
+      icon: <RouteIcon size={16} strokeWidth={1.5} aria-hidden />,
+      run: () => openTab("endpoints"),
+    },
+    {
+      id: "tour",
+      label: "Start the guided tour",
+      icon: <BookOpen size={16} strokeWidth={1.5} aria-hidden />,
+      run: () => openTab("tour"),
+    },
     {
       id: "impact",
       label: selectedId ? `Impact of changing ${detail?.node.name ?? "selection"}` : "Impact of uncommitted changes",
       icon: <GitFork size={16} strokeWidth={1.5} aria-hidden />,
       run: () => (selectedId ? openTab("impact") : showWorkingTreeImpact()),
     },
-    { id: "reindex", label: "Re-index project", icon: <RefreshCw size={16} strokeWidth={1.5} aria-hidden />, run: () => void reindex() },
-    { id: "copy", label: "Copy link to this view", icon: <LinkIcon size={16} strokeWidth={1.5} aria-hidden />, run: copyLink },
-    { id: "panel", label: panelOpen ? "Hide details pane" : "Show details pane", hint: "⌘\\", run: () => setPanelOpen((o) => !o) },
-    { id: "add", label: "Add a repository", icon: <Plus size={16} strokeWidth={1.5} aria-hidden />, run: () => setShowIngest(true) },
+    {
+      id: "suggestions",
+      label: "Show refactoring suggestions",
+      icon: <Lightbulb size={16} strokeWidth={1.5} aria-hidden />,
+      run: () => openTab("suggestions"),
+    },
+    {
+      id: "reindex",
+      label: "Re-index changed files",
+      icon: <RefreshCw size={16} strokeWidth={1.5} aria-hidden />,
+      run: () => void reindex(true),
+    },
+    {
+      id: "copy",
+      label: "Copy link to this view",
+      icon: <LinkIcon size={16} strokeWidth={1.5} aria-hidden />,
+      run: copyLink,
+    },
+    {
+      id: "panel",
+      label: panelOpen ? "Hide details pane" : "Show details pane",
+      hint: "⌘\\",
+      run: () => setPanelOpen((o) => !o),
+    },
+    {
+      id: "add",
+      label: "Add a repository",
+      icon: <Plus size={16} strokeWidth={1.5} aria-hidden />,
+      run: () => setShowIngest(true),
+    },
+    {
+      id: "projects",
+      label: "Manage projects (rename, settings, remove)",
+      icon: <FolderCog size={16} strokeWidth={1.5} aria-hidden />,
+      run: () => setShowProjects("projects"),
+    },
+    {
+      id: "activity",
+      label: "Activity log",
+      icon: <Activity size={16} strokeWidth={1.5} aria-hidden />,
+      run: () => setShowProjects("activity"),
+    },
+    { id: "status", label: "Server status", run: () => setShowProjects("status") },
+    { id: "full-reindex", label: "Full re-index (rebuild from scratch)", run: () => void reindex(false) },
   ];
 
   const startResize = (e: React.PointerEvent) => {
@@ -1144,22 +1200,20 @@ function Dashboard() {
         </div>
 
         {projects.length > 0 ? (
-          <label className="project-select">
-            <span className="sr-only">Project</span>
-            <select
-              value={projectId}
-              onChange={(e) => {
-                resetSelection();
-                setProjectId(e.target.value);
-              }}
-            >
-              {projects.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-          </label>
+          <ProjectSwitcher
+            projects={projects}
+            overview={overview}
+            projectId={projectId}
+            onOpen={refreshOverview}
+            onPick={(id) => {
+              resetSelection();
+              setShowProjects(false);
+              setShowIngest(false);
+              setProjectId(id);
+            }}
+            onManage={() => setShowProjects("projects")}
+            onAdd={() => setShowIngest(true)}
+          />
         ) : null}
 
         {projectId && !showIngest ? (
@@ -1175,13 +1229,45 @@ function Dashboard() {
         <div className="topbar-controls">
           {projectId && !showIngest ? (
             <>
-              <button type="button" className="icon-btn" onClick={copyLink} title="Copy link to this view" aria-label="Copy link to this view">
-                {copied ? <Check size={16} strokeWidth={1.5} aria-hidden /> : <LinkIcon size={16} strokeWidth={1.5} aria-hidden />}
+              <SavedViewsMenu
+                projectId={projectId}
+                describe={`${currentView?.label ?? view}${detail?.node.name ? ` · ${detail.node.name}` : ""}`}
+                current={() => ({
+                  v: view,
+                  n: selectedId ?? undefined,
+                  f: focusNodeId,
+                  e: view === "explore" && exploreExpanded.length ? encodeExpandedIds(exploreExpanded) : undefined,
+                  t: showTests ? "1" : undefined,
+                })}
+              />
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={copyLink}
+                title="Copy link to this view"
+                aria-label="Copy link to this view"
+              >
+                {copied ? (
+                  <Check size={16} strokeWidth={1.5} aria-hidden />
+                ) : (
+                  <LinkIcon size={16} strokeWidth={1.5} aria-hidden />
+                )}
               </button>
-              <a className="icon-btn" href={`${API}/projects/${projectId}/export`} download title="Export graph as JSON" aria-label="Export graph as JSON">
-                <Download size={16} strokeWidth={1.5} aria-hidden />
-              </a>
-              <button type="button" className="icon-btn" onClick={() => setShowIngest(true)} title="Add a repository" aria-label="Add a repository">
+              <ExportMenu
+                projectId={projectId}
+                projectName={activeProject?.name ?? "project"}
+                viewLabel={currentView?.label ?? view}
+                payload={displayed}
+                nodes={nodes}
+                edges={edges}
+              />
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() => setShowIngest(true)}
+                title="Add a repository"
+                aria-label="Add a repository"
+              >
                 <Plus size={16} strokeWidth={1.5} aria-hidden />
               </button>
               <button type="button" className="btn primary" onClick={() => openTab("assistant")}>
@@ -1194,11 +1280,46 @@ function Dashboard() {
         </div>
       </header>
 
-      <FreshnessBanner freshness={freshness} busy={reindexing} onReindex={reindex} onShowImpact={showWorkingTreeImpact} />
+      {showProjects && !showIngest ? null : (
+        <FreshnessBanner
+          freshness={freshness}
+          busy={reindexing}
+          onReindex={() => void reindex(true)}
+          onShowImpact={showWorkingTreeImpact}
+        />
+      )}
 
-      {showIngest ? (
+      {showProjects && !showIngest ? (
+        <ProjectsPage
+          currentId={projectId}
+          initialTab={showProjects}
+          onOpen={(id) => {
+            if (id !== projectId) {
+              resetSelection();
+              setProjectId(id);
+            }
+            setShowProjects(false);
+          }}
+          onAdd={() => setShowIngest(true)}
+          onRemoved={onProjectRemoved}
+          onRenamed={() => {
+            void getJson<Project[]>("/projects").then(setProjects);
+            refreshOverview();
+          }}
+          onIndexed={(id) => {
+            refreshOverview();
+            if (id === projectId) {
+              exploreGraphCache.current = new ExploreGraphCache(20);
+              setReloadKey((k) => k + 1);
+              void loadSummary(id);
+              void loadFreshness(id);
+            }
+          }}
+          onClose={() => setShowProjects(false)}
+        />
+      ) : showIngest ? (
         <main className="ingest-layout">
-          <IngestPanel onAnalyze={handleAnalyze} busy={ingestBusy} error={ingestError} />
+          <IngestPanel onAnalyze={handleAnalyze} busy={ingestBusy} error={ingestError} progress={ingestProgress} />
           {projects.length > 0 ? (
             <button type="button" className="btn ghost ingest-back" onClick={() => setShowIngest(false)}>
               Back to workspace
@@ -1206,7 +1327,10 @@ function Dashboard() {
           ) : null}
         </main>
       ) : (
-        <div className={`dashboard ${panelOpen ? "" : "panel-closed"}`} style={{ ["--panel-w" as string]: `${panelWidth}px` }}>
+        <div
+          className={`dashboard ${panelOpen ? "" : "panel-closed"}`}
+          style={{ ["--panel-w" as string]: `${panelWidth}px` }}
+        >
           <aside className="sidebar" aria-label="Views">
             <nav className="view-nav">
               {visibleGroups.map(({ group, items }) => (
@@ -1237,6 +1361,7 @@ function Dashboard() {
             </nav>
 
             <LayerLegend layers={visibleLayers} hidden={hiddenLayers} onToggle={toggleLayer} />
+            {displayed && displayed.nodes.length > 0 ? <EdgeLegend /> : null}
 
             {projects.length === 0 ? (
               <div className="empty-hint">
@@ -1262,92 +1387,40 @@ function Dashboard() {
                 <h2>{currentView?.label ?? view}</h2>
                 <span className="muted canvas-desc">{currentView?.description}</span>
               </div>
-              {view === "explore" && !special && exploreBreadcrumbs.length > 0 ? (
-                <nav className="explore-breadcrumbs" aria-label="Selection path">
-                  {exploreBreadcrumbs.map((c, i) => (
-                    <span key={c.id} className="explore-crumb-wrap">
-                      {i > 0 ? <span className="explore-crumb-sep" aria-hidden /> : null}
-                      <button
-                        type="button"
-                        className={`link-btn explore-crumb ${selectedId === c.id ? "active" : ""}`}
-                        onClick={() => onExploreBreadcrumbClick(c.id)}
-                      >
-                        {c.label}
-                      </button>
-                    </span>
-                  ))}
-                </nav>
-              ) : null}
               <label className="search-field">
                 <Filter size={14} strokeWidth={1.5} aria-hidden className="search-icon" />
-                <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter diagram" aria-label="Filter the diagram" />
+                <input
+                  value={filter}
+                  onChange={(e) => setFilter(e.target.value)}
+                  placeholder="Filter diagram"
+                  aria-label="Filter the diagram"
+                />
               </label>
               {view === "explore" && !special ? (
-                <div className="canvas-toolbar-explore" role="group" aria-label="Explore controls">
-                  <span className="muted explore-hint">
-                    {exploreExpanded.length ? `${exploreExpanded.length} expanded` : "Chevron expands · double-click zooms"}
-                  </span>
-                  <button
-                    type="button"
-                    className="icon-btn"
-                    onClick={exploreBack}
-                    disabled={!exploreState.history.length}
-                    title="Back"
-                    aria-label="Back one expand"
-                  >
-                    <ArrowLeft size={16} strokeWidth={1.5} aria-hidden />
-                  </button>
-                  <button type="button" className="icon-btn" onClick={resetExploreTop} title="Reset to top level" aria-label="Reset explore">
-                    <ChevronsLeft size={16} strokeWidth={1.5} aria-hidden />
-                  </button>
-                  <label className="muted explore-depth">
-                    Collapse to
-                    <select
-                      aria-label="Collapse explore to level"
-                      onChange={(e) => {
-                        const lv = Number(e.target.value);
-                        e.target.value = "";
-                        if (!lv) return;
-                        exploreDispatch({
-                          type: "collapseToLevel",
-                          level: lv,
-                          orderedAncestors: orderedAncestorPath,
-                        });
-                        exploreFitReason.current = null;
-                      }}
-                      defaultValue=""
-                    >
-                      <option value="" disabled>
-                        level…
-                      </option>
-                      <option value={1}>1</option>
-                      <option value={2}>2</option>
-                      <option value={3}>3</option>
-                    </select>
-                  </label>
-                  <button
-                    type="button"
-                    className="icon-btn"
-                    onClick={expandExploreChildrenOfSelection}
-                    disabled={!selectedId}
-                    title="Expand children of selection"
-                    aria-label="Expand children of selection"
-                  >
-                    <Plus size={16} strokeWidth={1.5} aria-hidden />
-                  </button>
-                  <label className="muted explore-depth">
-                    Depth
-                    <select
-                      value={focusDepth}
-                      onChange={(e) => setFocusDepth(Number(e.target.value))}
-                      aria-label="Neighbourhood depth"
-                    >
-                      <option value={1}>1</option>
-                      <option value={2}>2</option>
-                      <option value={3}>3</option>
-                    </select>
-                  </label>
-                </div>
+                <ExploreToolbar
+                  expandedCount={exploreExpanded.length}
+                  canGoBack={exploreState.history.length > 0}
+                  maxDepth={exploreMeta?.max_depth}
+                  scopeName={selectedExpandable?.label ?? null}
+                  canExpandSelection={Boolean(selectedExpandable && !selectedExpandable.properties?.explore_expanded)}
+                  busy={levelBusy}
+                  onBack={exploreBack}
+                  onReset={resetExploreTop}
+                  onExpandToLevel={(lv) => void expandToLevel(lv)}
+                  onCollapseToLevel={collapseToLevel}
+                  onExpandSelection={expandExploreChildrenOfSelection}
+                />
+              ) : null}
+              {VIEWS_WITH_TEST_FILTER.has(view) && !special ? (
+                <button
+                  type="button"
+                  className="chip-btn"
+                  aria-pressed={showTests}
+                  title={showTests ? "Hide test modules" : "Show test modules"}
+                  onClick={() => setShowTests((t) => !t)}
+                >
+                  {showTests ? "Tests shown" : "Tests hidden"}
+                </button>
               ) : null}
               {focusNodeId && !special ? (
                 <button type="button" className="chip-btn" onClick={() => setFocusNodeId(undefined)}>
@@ -1359,7 +1432,27 @@ function Dashboard() {
                   Highlighted {chatIds.length} <X size={12} strokeWidth={1.5} aria-hidden />
                 </button>
               ) : null}
-              <button type="button" className="icon-btn" onClick={() => setReloadKey((k) => k + 1)} title="Reload diagram" aria-label="Reload diagram">
+              <button
+                type="button"
+                className="icon-btn toggle-btn"
+                aria-pressed={dimUnrelated}
+                onClick={() => setDimUnrelated((d) => !d)}
+                title={
+                  dimUnrelated
+                    ? "Focus mode on: unrelated nodes fade when you select"
+                    : "Focus mode off: selection only highlights"
+                }
+                aria-label="Fade nodes unrelated to the selection"
+              >
+                <Focus size={16} strokeWidth={1.5} aria-hidden />
+              </button>
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() => setReloadKey((k) => k + 1)}
+                title="Reload diagram"
+                aria-label="Reload diagram"
+              >
                 <RefreshCw size={16} strokeWidth={1.5} aria-hidden />
               </button>
               <button
@@ -1369,123 +1462,207 @@ function Dashboard() {
                 title={`${panelOpen ? "Hide" : "Show"} details (⌘\\)`}
                 aria-label={`${panelOpen ? "Hide" : "Show"} details pane`}
               >
-                {panelOpen ? <PanelRightClose size={16} strokeWidth={1.5} aria-hidden /> : <PanelRightOpen size={16} strokeWidth={1.5} aria-hidden />}
+                {panelOpen ? (
+                  <PanelRightClose size={16} strokeWidth={1.5} aria-hidden />
+                ) : (
+                  <PanelRightOpen size={16} strokeWidth={1.5} aria-hidden />
+                )}
               </button>
             </div>
 
-            <div className="graph-pane">
-              {graphLoading ? (
-                <div className="graph-skeleton" aria-busy="true" aria-label="Loading diagram">
-                  {[0, 1, 2, 3, 4].map((i) => (
-                    <span key={i} className="skeleton skeleton-node" style={{ left: `${12 + (i % 3) * 28}%`, top: `${20 + Math.floor(i / 3) * 34 + (i % 2) * 8}%` }} />
-                  ))}
-                </div>
-              ) : null}
-              {graphError ? (
-                <div className="graph-overlay error" role="alert">
-                  <strong>Couldn't load this diagram.</strong>
-                  <span>{graphError}</span>
-                  <button type="button" className="btn secondary small" onClick={() => setReloadKey((k) => k + 1)}>
-                    Try again
-                  </button>
-                </div>
-              ) : null}
-              {!graphLoading && !graphError && displayed && displayed.nodes.length === 0 ? (
-                <div className="graph-overlay">
-                  <strong>Nothing to show here yet.</strong>
-                  <span className="muted">Try another view, or clear the filter.</span>
-                </div>
-              ) : null}
-              <ReactFlow
-                nodes={nodes}
-                edges={edges}
-                nodeTypes={NODE_TYPES}
-                nodesDraggable={view !== "explore"}
-                onNodesChange={onNodesChange}
-                onEdgesChange={onEdgesChange}
-                onlyRenderVisibleElements
-                onNodeClick={(_, node) => {
-                  if (node.type === "lane") return;
-                  if (view === "explore" && !special) {
-                    if (exploreClickTimer.current) clearTimeout(exploreClickTimer.current);
-                    exploreClickTimer.current = setTimeout(() => {
-                      setPanelOpen(true);
-                      void selectNode(node.id);
-                    }, 220);
-                    return;
-                  }
-                  setPanelOpen(true);
-                  void selectNode(node.id);
-                }}
-                onNodeDoubleClick={(_, node) => {
-                  if (node.type === "lane") return;
-                  if (special) return;
-                  if (view === "explore") {
-                    if (exploreClickTimer.current) {
-                      clearTimeout(exploreClickTimer.current);
-                      exploreClickTimer.current = null;
-                    }
-                    const kids = getNodes().filter((n) => n.parentId === node.id);
-                    const dur = reducedMotion ? 0 : 200;
-                    void fitView({
-                      nodes: kids.length ? [node, ...kids] : [node],
-                      padding: 0.3,
-                      duration: dur,
-                      includeHiddenNodes: true,
-                    }).catch(() => undefined);
-                    void selectNode(node.id);
-                    return;
-                  }
-                  const data = node.data as ArchNodeData;
-                  const type = data.nodeType;
-                  if (currentView?.focusable) setFocusNodeId(node.id);
-                  else void navigateTo(node.id, type);
-                  if (currentView?.focusable) void selectNode(node.id);
-                }}
-                onEdgeClick={(_, edge) => {
-                  setPanelOpen(true);
-                  setRightTab("inspector");
-                  if (view !== "explore" || special) return;
-                  const ge = displayed?.edges.find((x) => x.id === edge.id);
-                  if (ge) void fetchExploreUnderlying(ge);
-                }}
-                minZoom={view === "explore" ? 0.25 : 0.1}
-                maxZoom={1.8}
-                proOptions={{ hideAttribution: true }}
-              >
-                <MiniMap
-                  pannable
-                  zoomable
-                  nodeColor={(n) => (n.data as ArchNodeData | undefined)?.color ?? "#CFCBC1"}
-                  nodeStrokeWidth={0}
-                  maskColor="rgba(247, 246, 242, 0.7)"
-                  style={{ width: 150, height: 96 }}
-                  bgColor="#FCFBF8"
+            <div className="graph-row">
+              {view === "api-flow" && !special && projectId ? (
+                <ApiEndpointList
+                  projectId={projectId}
+                  reloadKey={reloadKey}
+                  focusedId={focusNodeId}
+                  onPick={pickFlowEndpoint}
                 />
-                <Controls showInteractive={false} />
-                <Background variant={BackgroundVariant.Dots} gap={24} size={1} color="#DCD8CF" />
-                {specialBanner ? (
-                  <Panel position="top-left" className="graph-legend">
-                    <span className="overlay-title">{specialBanner}</span>
-                    <button type="button" className="link-btn" onClick={clearSpecial}>
-                      Exit
+              ) : null}
+              <div
+                className={`graph-pane zoom-${zoomLevel}`}
+                onKeyDown={(e) => {
+                  // Enter on a focused node opens it (React Flow focuses node wrappers with Tab).
+                  if (e.key !== "Enter") return;
+                  const el = (e.target as HTMLElement).closest?.(".react-flow__node");
+                  const id = el?.getAttribute("data-id");
+                  if (!id || id.startsWith("__lane:") || e.target !== el) return;
+                  e.preventDefault();
+                  setPanelOpen(true);
+                  void selectNode(id);
+                }}
+              >
+                {graphLoading ? (
+                  <div className="graph-skeleton" aria-busy="true" aria-label="Loading diagram">
+                    {[0, 1, 2, 3, 4].map((i) => (
+                      <span
+                        key={i}
+                        className="skeleton skeleton-node"
+                        style={{ left: `${12 + (i % 3) * 28}%`, top: `${20 + Math.floor(i / 3) * 34 + (i % 2) * 8}%` }}
+                      />
+                    ))}
+                  </div>
+                ) : null}
+                {graphError ? (
+                  <div className="graph-overlay error" role="alert">
+                    <strong>Couldn't load this diagram.</strong>
+                    <span>{graphError}</span>
+                    <button type="button" className="btn secondary small" onClick={() => setReloadKey((k) => k + 1)}>
+                      Try again
                     </button>
-                  </Panel>
+                  </div>
                 ) : null}
-                {displayed?.metadata?.truncated ? (
-                  <Panel position="top-right" className="graph-legend">
-                    <span className="muted">
-                      {displayed.metadata?.truncation_reason ??
-                        "Showing the most connected nodes. Filter or search to narrow down."}
-                    </span>
-                  </Panel>
+                {!graphLoading && !graphError && displayed && displayed.nodes.length === 0 ? (
+                  <div className="graph-overlay">
+                    <strong>Nothing to show here yet.</strong>
+                    <span className="muted">Try another view, or clear the filter.</span>
+                  </div>
                 ) : null}
-              </ReactFlow>
+                <ReactFlow
+                  nodes={nodes}
+                  edges={edges}
+                  nodeTypes={NODE_TYPES}
+                  edgeTypes={EDGE_TYPES}
+                  nodesDraggable={view !== "explore"}
+                  onNodesChange={onNodesChange}
+                  onEdgesChange={onEdgesChange}
+                  onlyRenderVisibleElements
+                  // Trackpad-friendly: two-finger scroll pans, pinch zooms, ⌘/Ctrl + wheel zooms (mouse users).
+                  panOnScroll
+                  panOnScrollMode={PanOnScrollMode.Free}
+                  zoomOnScroll={false}
+                  zoomOnPinch
+                  zoomActivationKeyCode={ZOOM_KEYS}
+                  onNodeClick={(_, node) => {
+                    if (node.type === "lane") return;
+                    if (view === "explore" && !special) {
+                      if (exploreClickTimer.current) clearTimeout(exploreClickTimer.current);
+                      exploreClickTimer.current = setTimeout(() => {
+                        setPanelOpen(true);
+                        void selectNode(node.id);
+                      }, 220);
+                      return;
+                    }
+                    setPanelOpen(true);
+                    void selectNode(node.id);
+                  }}
+                  onNodeDoubleClick={(_, node) => {
+                    if (node.type === "lane") return;
+                    if (special) return;
+                    if (view === "explore") {
+                      if (exploreClickTimer.current) {
+                        clearTimeout(exploreClickTimer.current);
+                        exploreClickTimer.current = null;
+                      }
+                      const kids = getNodes().filter((n) => n.parentId === node.id);
+                      const dur = reducedMotion ? 0 : 200;
+                      void fitView({
+                        nodes: kids.length ? [node, ...kids] : [node],
+                        padding: 0.3,
+                        duration: dur,
+                        includeHiddenNodes: true,
+                      }).catch(() => undefined);
+                      void selectNode(node.id);
+                      return;
+                    }
+                    const data = node.data;
+                    const type = data.nodeType;
+                    if (currentView?.focusable) setFocusNodeId(node.id);
+                    else void navigateTo(node.id, type);
+                    if (currentView?.focusable) void selectNode(node.id);
+                  }}
+                  onEdgeClick={(_, edge) => {
+                    setPanelOpen(true);
+                    setRightTab("inspector");
+                    if (view !== "explore" || special) return;
+                    const ge = displayed?.edges.find((x) => x.id === edge.id);
+                    if (ge) void fetchExploreUnderlying(ge);
+                  }}
+                  onPaneClick={clearSelection}
+                  // Edges get explicit z-indexes from buildFlow: context edges under every node,
+                  // the traced ones above the group boxes that contain their endpoints.
+                  zIndexMode="manual"
+                  minZoom={0.05}
+                  maxZoom={1.8}
+                  proOptions={{ hideAttribution: true }}
+                >
+                  <MiniMap
+                    pannable
+                    zoomable
+                    nodeColor={(n) => (n.data as ArchNodeData | undefined)?.color ?? "#CFCBC1"}
+                    nodeStrokeWidth={0}
+                    maskColor="rgba(247, 246, 242, 0.7)"
+                    style={{ width: 150, height: 96 }}
+                    bgColor="#FCFBF8"
+                  />
+                  <Controls showInteractive={false} />
+                  <Background variant={BackgroundVariant.Dots} gap={24} size={1} color="#DCD8CF" />
+                  {view === "explore" && !special && exploreBreadcrumbs.length > 0 ? (
+                    <Panel position="top-left">
+                      <nav className="explore-breadcrumbs" aria-label="Selection path">
+                        {exploreBreadcrumbs.map((c, i) => (
+                          <span key={c.id} className="explore-crumb-wrap">
+                            {i > 0 ? <span className="explore-crumb-sep" aria-hidden /> : null}
+                            <button
+                              type="button"
+                              className={`link-btn explore-crumb ${selectedId === c.id ? "active" : ""}`}
+                              onClick={() => onExploreBreadcrumbClick(c.id)}
+                            >
+                              {c.label}
+                            </button>
+                          </span>
+                        ))}
+                      </nav>
+                    </Panel>
+                  ) : null}
+                  {specialBanner ? (
+                    <Panel position="top-left" className="graph-legend">
+                      <span className="overlay-title">{specialBanner}</span>
+                      <button type="button" className="link-btn" onClick={clearSpecial}>
+                        Exit
+                      </button>
+                    </Panel>
+                  ) : null}
+                  {selectedId && !special && nodes.some((n) => n.id === selectedId) ? (
+                    <Panel position="top-right">
+                      <TraceControl
+                        value={trace}
+                        onChange={setTrace}
+                        selectedName={detail?.node.name}
+                        counts={traceCounts}
+                        onClear={clearSelection}
+                      />
+                    </Panel>
+                  ) : null}
+                  {levelNote && view === "explore" ? (
+                    <Panel position="bottom-center" className="graph-legend graph-note" role="status">
+                      <span className="muted">{levelNote}</span>
+                      <button type="button" className="link-btn" onClick={() => setLevelNote(null)}>
+                        Dismiss
+                      </button>
+                    </Panel>
+                  ) : null}
+                  {displayed?.metadata?.truncated ? (
+                    <Panel position="bottom-center" className="graph-legend">
+                      <span className="muted">
+                        {displayed.metadata?.truncation_reason ??
+                          "Showing the most connected nodes. Filter or search to narrow down."}
+                      </span>
+                    </Panel>
+                  ) : null}
+                </ReactFlow>
+              </div>
             </div>
           </section>
 
           <aside className="right-panel" aria-label="Details" hidden={!panelOpen}>
-            <div className="panel-resize" onPointerDown={startResize} role="separator" aria-orientation="vertical" aria-label="Resize details pane" />
+            <div
+              className="panel-resize"
+              onPointerDown={startResize}
+              role="separator"
+              aria-orientation="vertical"
+              aria-label="Resize details pane"
+            />
             <div className="panel-tabs" role="tablist">
               {TABS.map((t) => (
                 <button
@@ -1494,6 +1671,7 @@ function Dashboard() {
                   role="tab"
                   aria-selected={rightTab === t.id}
                   className={`${rightTab === t.id ? "active" : ""} ${t.secondary ? "secondary" : ""}`}
+                  title={t.id === "suggestions" ? "Refactoring and reuse suggestions" : undefined}
                   onClick={() => setRightTab(t.id)}
                 >
                   {t.label}
@@ -1509,9 +1687,7 @@ function Dashboard() {
                   layers={layers}
                   exploreEdge={exploreInspectorEdge}
                   explore={exploreInspector}
-                  onToggleExplore={
-                    exploreInspector && selectedId ? () => toggleExploreExpand(selectedId) : undefined
-                  }
+                  onToggleExplore={exploreInspector && selectedId ? () => toggleExploreExpand(selectedId) : undefined}
                   onNavigate={(id) => void navigateById(id)}
                   onFocus={(id) => {
                     clearSpecial();
@@ -1570,6 +1746,13 @@ function Dashboard() {
                   onPickNode={(id) => void selectNode(id)}
                 />
               ) : null}
+              {rightTab === "suggestions" ? (
+                <SuggestionsPanel
+                  projectId={projectId}
+                  reloadKey={reloadKey}
+                  onPickNode={(id) => void navigateById(id)}
+                />
+              ) : null}
               {/* kept mounted so the conversation survives tab switches */}
               <div className="assistant-host" style={{ display: rightTab === "assistant" ? "flex" : "none" }}>
                 <ChatPanel
@@ -1586,6 +1769,7 @@ function Dashboard() {
           </aside>
         </div>
       )}
+      <ApiKeyPrompt />
       <CommandPalette
         open={paletteOpen}
         projectId={projectId}

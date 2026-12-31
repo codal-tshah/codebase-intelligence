@@ -9,6 +9,7 @@ dist/
 node_modules/
 frontend/dist/
 .DS_Store
+.ci-m5-data/
 .env
 *.db
 *.tsbuildinfo
@@ -18,4 +19,48 @@ frontend/dist/
 playwright-*.png
 playwright-*.log
 playwright-*.yml
-.cursor/
+.cursor/*
+!.cursor/rules/
+!.cursor/rules/**
+frontend/test-results/
+frontend/playwright-report/
+
+# UI review screenshots: regenerate locally with `cd frontend && npm run screenshots -- <dir>`.
+# Only the ones embedded in docs/user-guide.md are committed.
+docs/ui-review/before/
+docs/ui-review/after/*
+!docs/ui-review/after/fullstack-explore-expanded.png
+!docs/ui-review/after/fullstack-export-menu.png
+!docs/ui-review/after/fullstack-select-node.png
+!docs/ui-review/after/ingest.png
+!docs/ui-review/after/server-mode-api-key.png
+!docs/ui-review/after/tab-improve.png
+# FR-3 review shots of a private reference repo (pva-*): local review only, never committed
+docs/ui-review/fr3/**/pva-*
+
+# Preserve only the canonical human-reviewed external benchmark reports (Healthchecks, FastAPI full-stack, Microblog).
+/reports/benchmark-runs/*
+!/reports/benchmark-runs/2026-11-27T124237Z/
+/reports/benchmark-runs/2026-11-27T124237Z/*
+!/reports/benchmark-runs/2026-11-27T124237Z/report.md
+!/reports/benchmark-runs/2026-11-27T124237Z/results.json
+!/reports/benchmark-runs/2026-11-30T-m424-fastapi/
+/reports/benchmark-runs/2026-11-30T-m424-fastapi/*
+!/reports/benchmark-runs/2026-11-30T-m424-fastapi/report.md
+!/reports/benchmark-runs/2026-11-30T-m424-fastapi/results.json
+!/reports/benchmark-runs/2026-11-30T-m425-microblog/
+/reports/benchmark-runs/2026-11-30T-m425-microblog/*
+!/reports/benchmark-runs/2026-11-30T-m425-microblog/report.md
+!/reports/benchmark-runs/2026-11-30T-m425-microblog/results.json
+!/reports/benchmark-runs/2026-12-01T-m51-recalibration/
+/reports/benchmark-runs/2026-12-01T-m51-recalibration/*
+!/reports/benchmark-runs/2026-12-01T-m51-recalibration/report.md
+!/reports/benchmark-runs/2026-12-01T-m51-recalibration/results.json
+!/reports/benchmark-runs/2026-12-01T-m5-recalibration/
+/reports/benchmark-runs/2026-12-01T-m5-recalibration/*
+!/reports/benchmark-runs/2026-12-01T-m5-recalibration/report.md
+!/reports/benchmark-runs/2026-12-01T-m5-recalibration/results.json
+!/reports/benchmark-runs/2026-12-01T-m5-completion/
+/reports/benchmark-runs/2026-12-01T-m5-completion/*
+!/reports/benchmark-runs/2026-12-01T-m5-completion/report.md
+!/reports/benchmark-runs/2026-12-01T-m5-completion/results.json

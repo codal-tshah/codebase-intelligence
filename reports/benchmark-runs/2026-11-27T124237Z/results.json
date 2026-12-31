@@ -1,0 +1,1026 @@
+{
+  "run_id": "2026-11-27T124237Z",
+  "manifest_version": 1,
+  "fixture_assertions": {
+    "repos": 9,
+    "failed": 0,
+    "passed": 9
+  },
+  "external_smoke": {
+    "ran": true,
+    "selected": 1,
+    "results_count": 1,
+    "passed": 1,
+    "failed": 0,
+    "smoke_only": 0,
+    "error": 0,
+    "note": "External smoke indexing executed for enabled matrix entries.",
+    "exit_policy": "Non-zero exit when fixture calibration fails, or any external index/checkout error, or reviewed assertion failures. smoke_only is indexing-only success (not an accuracy pass)."
+  },
+  "external_results": [
+    {
+      "slug": "healthchecks",
+      "kind": "external",
+      "url": "https://github.com/healthchecks/healthchecks",
+      "matrix_commit": "c1039ad23395162c5e2f17d324d8ccdaa60a1d14",
+      "checked_out_sha": "c1039ad23395162c5e2f17d324d8ccdaa60a1d14",
+      "index_status": "passed",
+      "assertions_status": "passed",
+      "assertions_skip_reason": null,
+      "overall_status": "passed",
+      "performance": {
+        "project_id": "1891d759-909f-4b6d-936e-d779705d77f9",
+        "commit_sha": "c1039ad23395162c5e2f17d324d8ccdaa60a1d14",
+        "index_wall_seconds": 3.492,
+        "job_status": "completed",
+        "job_error": null,
+        "files_indexed": 693,
+        "files_parsed_stats": 693,
+        "warnings_count": 0,
+        "warnings_sample": [],
+        "nodes": 4192,
+        "edges": 9197,
+        "dependency_edges": 5007,
+        "http_calls": 0,
+        "http_linked": null,
+        "http_unresolved": null,
+        "http_external": null,
+        "http_ambiguous_edges": 0,
+        "sqlite_db_mb": 24.797,
+        "load_index_ms_median": 0.04,
+        "find_path_ms": 2.14,
+        "neighborhood_ms": 3.36,
+        "impact_ms": 0.48,
+        "memory_mb_peak": null
+      },
+      "assertions": {
+        "required_total": 11,
+        "required_passed": 11,
+        "required_failed": 0,
+        "must_find_total": 10,
+        "must_find_passed": 10,
+        "must_find_failed": 0,
+        "must_not_total": 1,
+        "must_not_passed": 1,
+        "must_not_failed": 0,
+        "optional_total": 1,
+        "optional_passed": 0,
+        "optional_skipped": 0,
+        "ambiguous": 0,
+        "unsupported": 1,
+        "calibration_failed": false,
+        "outcomes": [
+          {
+            "id": "hc-endpoint-ping-uuid",
+            "kind": "node_exists",
+            "classification": "must_find",
+            "reviewer_status": "human_reviewed",
+            "status": "passed",
+            "message": null,
+            "detail": {
+              "node_id": "0647f64cb946a3dd7fc2d0fba90e4bd8"
+            }
+          },
+          {
+            "id": "hc-route-ping-to-handler",
+            "kind": "edge_exists",
+            "classification": "must_find",
+            "reviewer_status": "human_reviewed",
+            "status": "passed",
+            "message": null,
+            "detail": {
+              "edge_id": "a2b94c3a2d17d3df46b4bb44a0b3a15c",
+              "source_id": "0647f64cb946a3dd7fc2d0fba90e4bd8",
+              "target_id": "52ee8675a3a78e4ecccb6a2fe891e0bb",
+              "confidence": 0.95,
+              "extractor": "django.urls",
+              "match_variant": null
+            }
+          },
+          {
+            "id": "hc-endpoint-ping-slug",
+            "kind": "node_exists",
+            "classification": "must_find",
+            "reviewer_status": "human_reviewed",
+            "status": "passed",
+            "message": null,
+            "detail": {
+              "node_id": "a30f7f1ca583acc3a0f9580b31d0bcee"
+            }
+          },
+          {
+            "id": "hc-route-ping-slug-to-handler",
+            "kind": "edge_exists",
+            "classification": "must_find",
+            "reviewer_status": "human_reviewed",
+            "status": "passed",
+            "message": null,
+            "detail": {
+              "edge_id": "fe9754ac44c5f4c446c4ae0c8d2823ba",
+              "source_id": "a30f7f1ca583acc3a0f9580b31d0bcee",
+              "target_id": "d06323d8b6ab051235c759a63f72b24d",
+              "confidence": 0.95,
+              "extractor": "django.urls",
+              "match_variant": null
+            }
+          },
+          {
+            "id": "hc-handler-ping-qualified",
+            "kind": "node_exists",
+            "classification": "must_find",
+            "reviewer_status": "human_reviewed",
+            "status": "passed",
+            "message": null,
+            "detail": {
+              "node_id": "52ee8675a3a78e4ecccb6a2fe891e0bb"
+            }
+          },
+          {
+            "id": "hc-ping-reads-check-model",
+            "kind": "edge_exists",
+            "classification": "must_find",
+            "reviewer_status": "human_reviewed",
+            "status": "passed",
+            "message": null,
+            "detail": {
+              "edge_id": "6aa7e1f9c77758cea75086485be47f2c",
+              "source_id": "52ee8675a3a78e4ecccb6a2fe891e0bb",
+              "target_id": "945b9b83d4fcb2ced5abe987908b3d7d",
+              "confidence": 0.9,
+              "extractor": "django.orm",
+              "match_variant": null
+            }
+          },
+          {
+            "id": "hc-ping-by-slug-reads-check",
+            "kind": "edge_exists",
+            "classification": "must_find",
+            "reviewer_status": "human_reviewed",
+            "status": "passed",
+            "message": null,
+            "detail": {
+              "edge_id": "d58d0e1efcdf28a458f75a536bb100df",
+              "source_id": "d06323d8b6ab051235c759a63f72b24d",
+              "target_id": "945b9b83d4fcb2ced5abe987908b3d7d",
+              "confidence": 0.9,
+              "extractor": "django.orm",
+              "match_variant": null
+            }
+          },
+          {
+            "id": "hc-model-check",
+            "kind": "node_exists",
+            "classification": "must_find",
+            "reviewer_status": "human_reviewed",
+            "status": "passed",
+            "message": null,
+            "detail": {
+              "node_id": "945b9b83d4fcb2ced5abe987908b3d7d"
+            }
+          },
+          {
+            "id": "hc-fk-ping-to-check",
+            "kind": "edge_exists",
+            "classification": "must_find",
+            "reviewer_status": "human_reviewed",
+            "status": "passed",
+            "message": null,
+            "detail": {
+              "edge_id": "e0561ba5d677bdb7fe77b1c9fbc521a8",
+              "source_id": "dc94a7eb4bd960c0b7709ad158f9fe1c",
+              "target_id": "945b9b83d4fcb2ced5abe987908b3d7d",
+              "confidence": 0.9,
+              "extractor": "django.models",
+              "match_variant": null
+            }
+          },
+          {
+            "id": "hc-fk-check-to-project",
+            "kind": "edge_exists",
+            "classification": "must_find",
+            "reviewer_status": "human_reviewed",
+            "status": "passed",
+            "message": null,
+            "detail": {
+              "edge_id": "dbe50a33f4ffc677e14dd4bfca2edfa5",
+              "source_id": "945b9b83d4fcb2ced5abe987908b3d7d",
+              "target_id": "aba264d106d482d487b887c25c836bad",
+              "confidence": 0.9,
+              "extractor": "django.models",
+              "match_variant": null
+            }
+          },
+          {
+            "id": "hc-ping-route-not-single-handler",
+            "kind": "negative",
+            "classification": "must_not_find",
+            "reviewer_status": "human_reviewed",
+            "status": "passed",
+            "message": "expected absence confirmed",
+            "detail": {}
+          },
+          {
+            "id": "hc-check-no-direct-fk-user",
+            "kind": "negative",
+            "classification": "optional",
+            "reviewer_status": "proposed",
+            "status": "unsupported",
+            "message": "Not graph-testable with current index and evaluator: inner edge_exists fails when User\ntarget cannot be resolved (or mismatches UserAnnotations), and _eval_negative maps any\ninner failure to pass \u2014 indistinguishable from true FK absence. Source-level absence\ndocumented in document notes (Check fields 193-223; only project FK at 198).\n",
+            "detail": {}
+          }
+        ]
+      },
+      "error_stage": null,
+      "error_message": null,
+      "project_id": "1891d759-909f-4b6d-936e-d779705d77f9"
+    }
+  ],
+  "license_verification": {
+    "ran": false
+  },
+  "precision_review": {
+    "ran": false,
+    "note": "Precision reported only when edge samples include reviewer_label TP/FP"
+  },
+  "workflow_verification": {
+    "status": "not_run",
+    "note": "CLI/MCP/dashboard checks are separate acceptance tests"
+  },
+  "repos": [
+    {
+      "slug": "fullstack_app",
+      "kind": "fixture",
+      "tier": "calibration",
+      "status": "pass",
+      "project_id": "6b91efb8-d0f6-4686-9889-1e89515f3410",
+      "performance": {
+        "project_id": "6b91efb8-d0f6-4686-9889-1e89515f3410",
+        "commit_sha": null,
+        "index_wall_seconds": 0.095,
+        "job_status": "completed",
+        "job_error": null,
+        "files_indexed": 21,
+        "files_parsed_stats": 21,
+        "warnings_count": 0,
+        "warnings_sample": [],
+        "nodes": 88,
+        "edges": 158,
+        "dependency_edges": 74,
+        "http_calls": 4,
+        "http_linked": 3,
+        "http_unresolved": null,
+        "http_external": 1,
+        "http_ambiguous_edges": 0,
+        "sqlite_db_mb": 0.381,
+        "load_index_ms_median": 0.04,
+        "find_path_ms": 0.01,
+        "neighborhood_ms": 0.09,
+        "impact_ms": 0.03,
+        "memory_mb_peak": null
+      },
+      "assertions": {
+        "required_total": 5,
+        "required_passed": 5,
+        "required_failed": 0,
+        "must_find_total": 5,
+        "must_find_passed": 5,
+        "must_find_failed": 0,
+        "must_not_total": 0,
+        "must_not_passed": 0,
+        "must_not_failed": 0,
+        "optional_total": 0,
+        "optional_passed": 0,
+        "optional_skipped": 0,
+        "ambiguous": 0,
+        "unsupported": 0,
+        "calibration_failed": false,
+        "outcomes": [
+          {
+            "id": "fs-endpoint-list-items",
+            "kind": "node_exists",
+            "classification": "must_find",
+            "reviewer_status": "ported_from_pytest",
+            "status": "passed",
+            "message": null,
+            "detail": {
+              "node_id": "eb126bb6e1ae64b8797d78d30f3a3e19"
+            }
+          },
+          {
+            "id": "fs-http-list-items",
+            "kind": "edge_exists",
+            "classification": "must_find",
+            "reviewer_status": "ported_from_pytest",
+            "status": "passed",
+            "message": null,
+            "detail": {
+              "edge_id": "c2f916da42bfd1c3b5c3a27e74755a54",
+              "source_id": "dd97e7af7133920e651f8a4232eee62e",
+              "target_id": "eb126bb6e1ae64b8797d78d30f3a3e19",
+              "confidence": 0.8,
+              "extractor": "http.linker",
+              "match_variant": "literal",
+              "evidence": {
+                "tier": "high",
+                "reason_code": "http_literal_route_match",
+                "reason": "Frontend HTTP call matched a backend route using path and method"
+              }
+            }
+          },
+          {
+            "id": "fs-http-get-item",
+            "kind": "edge_exists",
+            "classification": "must_find",
+            "reviewer_status": "ported_from_pytest",
+            "status": "passed",
+            "message": null,
+            "detail": {
+              "edge_id": "288dd53a5a20e75cccc68880bcf8544f",
+              "source_id": "ad3cd7718f1c1da385e0bb924d34af29",
+              "target_id": "f9b95db626c4cb1695aeff833bce9b75",
+              "confidence": 0.8,
+              "extractor": "http.linker",
+              "match_variant": "literal",
+              "evidence": {
+                "tier": "high",
+                "reason_code": "http_literal_route_match",
+                "reason": "Frontend HTTP call matched a backend route using path and method"
+              }
+            }
+          },
+          {
+            "id": "fs-reads-model-list-items",
+            "kind": "edge_exists",
+            "classification": "must_find",
+            "reviewer_status": "ported_from_pytest",
+            "status": "passed",
+            "message": null,
+            "detail": {
+              "edge_id": "4d7b667f9ea3b9e68562f503264bed10",
+              "source_id": "fa48d4d14ea8197c61e91f4ae767c41c",
+              "target_id": "c195e35ce1674d55aba7f81e6632ccbd",
+              "confidence": 0.8,
+              "extractor": "sqlalchemy.orm",
+              "match_variant": null
+            }
+          },
+          {
+            "id": "fs-fk-order-item",
+            "kind": "edge_exists",
+            "classification": "must_find",
+            "reviewer_status": "ported_from_pytest",
+            "status": "passed",
+            "message": null,
+            "detail": {
+              "edge_id": "aeee9ceec5228801d41db7600dff4041",
+              "source_id": "4a78ffb04ed64ba3c3cd068f9f6e7c15",
+              "target_id": "c195e35ce1674d55aba7f81e6632ccbd",
+              "confidence": 0.85,
+              "extractor": "sqlalchemy.models",
+              "match_variant": null
+            }
+          }
+        ]
+      }
+    },
+    {
+      "slug": "synthetic_django",
+      "kind": "fixture",
+      "tier": "calibration",
+      "status": "pass",
+      "project_id": "84d275b1-99dd-4a29-9301-bf765f54ecd1",
+      "performance": {
+        "project_id": "84d275b1-99dd-4a29-9301-bf765f54ecd1",
+        "commit_sha": null,
+        "index_wall_seconds": 0.048,
+        "job_status": "completed",
+        "job_error": null,
+        "files_indexed": 13,
+        "files_parsed_stats": 13,
+        "warnings_count": 0,
+        "warnings_sample": [],
+        "nodes": 52,
+        "edges": 87,
+        "dependency_edges": 39,
+        "http_calls": 0,
+        "http_linked": null,
+        "http_unresolved": null,
+        "http_external": null,
+        "http_ambiguous_edges": 0,
+        "sqlite_db_mb": 0.242,
+        "load_index_ms_median": 0.05,
+        "find_path_ms": 0.03,
+        "neighborhood_ms": 0.11,
+        "impact_ms": 0.02,
+        "memory_mb_peak": null
+      },
+      "assertions": {
+        "required_total": 2,
+        "required_passed": 2,
+        "required_failed": 0,
+        "must_find_total": 2,
+        "must_find_passed": 2,
+        "must_find_failed": 0,
+        "must_not_total": 0,
+        "must_not_passed": 0,
+        "must_not_failed": 0,
+        "optional_total": 0,
+        "optional_passed": 0,
+        "optional_skipped": 0,
+        "ambiguous": 0,
+        "unsupported": 0,
+        "calibration_failed": false,
+        "outcomes": [
+          {
+            "id": "dj-urlconf-items",
+            "kind": "node_exists",
+            "classification": "must_find",
+            "reviewer_status": "ported_from_pytest",
+            "status": "passed",
+            "message": null,
+            "detail": {
+              "node_id": "83a04f1d9d4c0d3aacd90b5d253c810d"
+            }
+          },
+          {
+            "id": "dj-reads-item-model",
+            "kind": "edge_exists",
+            "classification": "must_find",
+            "reviewer_status": "ported_from_pytest",
+            "status": "passed",
+            "message": null,
+            "detail": {
+              "edge_id": "fe00ac0cdb5734a7ce6d7857513a20e4",
+              "source_id": "83a04f1d9d4c0d3aacd90b5d253c810d",
+              "target_id": "759f6837f51ae526868deaf9fd63fd4e",
+              "confidence": 0.9,
+              "extractor": "django.orm",
+              "match_variant": null
+            }
+          }
+        ]
+      }
+    },
+    {
+      "slug": "layered_fastapi",
+      "kind": "fixture",
+      "tier": "calibration",
+      "status": "pass",
+      "project_id": "60e33c91-9401-4e2e-af08-3c3ef946a340",
+      "performance": {
+        "project_id": "60e33c91-9401-4e2e-af08-3c3ef946a340",
+        "commit_sha": null,
+        "index_wall_seconds": 0.066,
+        "job_status": "completed",
+        "job_error": null,
+        "files_indexed": 30,
+        "files_parsed_stats": 30,
+        "warnings_count": 0,
+        "warnings_sample": [],
+        "nodes": 77,
+        "edges": 119,
+        "dependency_edges": 43,
+        "http_calls": 0,
+        "http_linked": null,
+        "http_unresolved": null,
+        "http_external": null,
+        "http_ambiguous_edges": 0,
+        "sqlite_db_mb": 0.311,
+        "load_index_ms_median": 0.04,
+        "find_path_ms": 0.01,
+        "neighborhood_ms": 0.04,
+        "impact_ms": 0.03,
+        "memory_mb_peak": null
+      },
+      "assertions": {
+        "required_total": 1,
+        "required_passed": 1,
+        "required_failed": 0,
+        "must_find_total": 1,
+        "must_find_passed": 1,
+        "must_find_failed": 0,
+        "must_not_total": 0,
+        "must_not_passed": 0,
+        "must_not_failed": 0,
+        "optional_total": 1,
+        "optional_passed": 0,
+        "optional_skipped": 0,
+        "ambiguous": 1,
+        "unsupported": 0,
+        "calibration_failed": false,
+        "outcomes": [
+          {
+            "id": "lf-list-widgets-endpoint",
+            "kind": "node_exists",
+            "classification": "must_find",
+            "reviewer_status": "ported_from_pytest",
+            "status": "passed",
+            "message": null,
+            "detail": {
+              "node_id": "c893dc767bca0310aa3c91003c47c066"
+            }
+          },
+          {
+            "id": "lf-route-to-service",
+            "kind": "edge_exists",
+            "classification": "optional",
+            "reviewer_status": "ported_from_pytest",
+            "status": "ambiguous",
+            "message": null,
+            "detail": {
+              "source_candidates": [
+                {
+                  "id": "c893dc767bca0310aa3c91003c47c066",
+                  "path": "app/routers/v1/widgets.py",
+                  "name": "/v1/widgets"
+                },
+                {
+                  "id": "3d63354c5f62730c924ba3113e7c11dd",
+                  "path": "app/routers/v1/widgets.py",
+                  "name": "/v1/widgets"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "slug": "mixed_monorepo",
+      "kind": "fixture",
+      "tier": "calibration",
+      "status": "pass",
+      "project_id": "73914688-4229-44d3-80c6-88c7845813bc",
+      "performance": {
+        "project_id": "73914688-4229-44d3-80c6-88c7845813bc",
+        "commit_sha": null,
+        "index_wall_seconds": 0.032,
+        "job_status": "completed",
+        "job_error": null,
+        "files_indexed": 5,
+        "files_parsed_stats": 5,
+        "warnings_count": 0,
+        "warnings_sample": [],
+        "nodes": 19,
+        "edges": 26,
+        "dependency_edges": 8,
+        "http_calls": 1,
+        "http_linked": 1,
+        "http_unresolved": null,
+        "http_external": null,
+        "http_ambiguous_edges": 0,
+        "sqlite_db_mb": 0.135,
+        "load_index_ms_median": 0.04,
+        "find_path_ms": 0.0,
+        "neighborhood_ms": 0.02,
+        "impact_ms": 0.01,
+        "memory_mb_peak": null
+      },
+      "assertions": {
+        "required_total": 3,
+        "required_passed": 3,
+        "required_failed": 0,
+        "must_find_total": 3,
+        "must_find_passed": 3,
+        "must_find_failed": 0,
+        "must_not_total": 0,
+        "must_not_passed": 0,
+        "must_not_failed": 0,
+        "optional_total": 0,
+        "optional_passed": 0,
+        "optional_skipped": 0,
+        "ambiguous": 0,
+        "unsupported": 0,
+        "calibration_failed": false,
+        "outcomes": [
+          {
+            "id": "mixed-http-load-items",
+            "kind": "edge_exists",
+            "classification": "must_find",
+            "reviewer_status": "ported_from_pytest",
+            "status": "passed",
+            "message": null,
+            "detail": {
+              "edge_id": "5657c3def0bc3dea8b761e8e767bb590",
+              "source_id": "b43aaa58cef7af44ea77647acfe0da0b",
+              "target_id": "bf6f7f73023db2f183a0e497a8e24667",
+              "confidence": 0.8,
+              "extractor": "http.linker",
+              "match_variant": "literal",
+              "evidence": {
+                "tier": "high",
+                "reason_code": "http_literal_route_match",
+                "reason": "Frontend HTTP call matched a backend route using path and method"
+              }
+            }
+          },
+          {
+            "id": "mixed-cross-package-import",
+            "kind": "edge_exists",
+            "classification": "must_find",
+            "reviewer_status": "ported_from_pytest",
+            "status": "passed",
+            "message": null,
+            "detail": {
+              "edge_id": "8b56985ba7ce61278cd7fe5877d9fd45",
+              "source_id": "75b05677eda25cbee30df0dda657a93e",
+              "target_id": "b499089157348e2ec7769cd90202c40d",
+              "confidence": 0.95,
+              "extractor": "ts.analyzer",
+              "match_variant": null
+            }
+          },
+          {
+            "id": "mixed-package-ui-shared",
+            "kind": "node_exists",
+            "classification": "must_find",
+            "reviewer_status": "ported_from_pytest",
+            "status": "passed",
+            "message": null,
+            "detail": {
+              "node_id": "6efa32f1141a009fbed5c8df3e98b19e"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "slug": "duplicate_routes_monorepo",
+      "kind": "fixture",
+      "tier": "calibration",
+      "status": "pass",
+      "project_id": "20b61989-7ccb-493a-b996-3ec1f5a3549a",
+      "performance": {
+        "project_id": "20b61989-7ccb-493a-b996-3ec1f5a3549a",
+        "commit_sha": null,
+        "index_wall_seconds": 0.032,
+        "job_status": "completed",
+        "job_error": null,
+        "files_indexed": 4,
+        "files_parsed_stats": 4,
+        "warnings_count": 0,
+        "warnings_sample": [],
+        "nodes": 20,
+        "edges": 25,
+        "dependency_edges": 6,
+        "http_calls": 2,
+        "http_linked": 2,
+        "http_unresolved": null,
+        "http_external": null,
+        "http_ambiguous_edges": 1,
+        "sqlite_db_mb": 0.131,
+        "load_index_ms_median": 0.04,
+        "find_path_ms": 0.0,
+        "neighborhood_ms": 0.01,
+        "impact_ms": 0.01,
+        "memory_mb_peak": null
+      },
+      "assertions": {
+        "required_total": 3,
+        "required_passed": 3,
+        "required_failed": 0,
+        "must_find_total": 2,
+        "must_find_passed": 2,
+        "must_find_failed": 0,
+        "must_not_total": 1,
+        "must_not_passed": 1,
+        "must_not_failed": 0,
+        "optional_total": 0,
+        "optional_passed": 0,
+        "optional_skipped": 0,
+        "ambiguous": 0,
+        "unsupported": 0,
+        "calibration_failed": false,
+        "outcomes": [
+          {
+            "id": "dup-shop-local-match",
+            "kind": "edge_exists",
+            "classification": "must_find",
+            "reviewer_status": "ported_from_pytest",
+            "status": "passed",
+            "message": null,
+            "detail": {
+              "edge_id": "8883ccc57376a7332d284f5ff5f8861c",
+              "source_id": "f5950c9cbeca0a100fea12c7c11fa000",
+              "target_id": "1a38af272b38c329a862c6dc1f14c913",
+              "confidence": 0.8,
+              "extractor": "http.linker",
+              "match_variant": "literal",
+              "evidence": {
+                "tier": "high",
+                "reason_code": "http_literal_route_match",
+                "reason": "Frontend HTTP call matched a backend route using path and method"
+              }
+            }
+          },
+          {
+            "id": "dup-gateway-ambiguous",
+            "kind": "edge_exists",
+            "classification": "must_find",
+            "reviewer_status": "ported_from_pytest",
+            "status": "passed",
+            "message": null,
+            "detail": {
+              "edge_id": "1415a1f970fa2466acc8fe20fd3bfcf9",
+              "source_id": "d4a2303e7b8468ffd361cd85cd1b80b8",
+              "target_id": "97488b96da347bcb7f645a073b22d0f3",
+              "confidence": 0.68,
+              "extractor": "http.linker",
+              "match_variant": "ambiguous",
+              "evidence": {
+                "tier": "medium",
+                "reason_code": "http_ambiguous_route_match",
+                "reason": "Multiple backend routes matched with equal evidence; verify which service handles this call"
+              }
+            }
+          },
+          {
+            "id": "dup-shop-not-billing-route",
+            "kind": "negative",
+            "classification": "must_not_find",
+            "reviewer_status": "ported_from_pytest",
+            "status": "passed",
+            "message": "expected absence confirmed",
+            "detail": {}
+          }
+        ]
+      }
+    },
+    {
+      "slug": "next_app_router_min",
+      "kind": "fixture",
+      "tier": "calibration",
+      "status": "pass",
+      "project_id": "2a35cfd9-c9be-4025-9fd0-c83e8de21d07",
+      "performance": {
+        "project_id": "2a35cfd9-c9be-4025-9fd0-c83e8de21d07",
+        "commit_sha": null,
+        "index_wall_seconds": 0.034,
+        "job_status": "completed",
+        "job_error": null,
+        "files_indexed": 6,
+        "files_parsed_stats": 6,
+        "warnings_count": 0,
+        "warnings_sample": [],
+        "nodes": 21,
+        "edges": 27,
+        "dependency_edges": 5,
+        "http_calls": 1,
+        "http_linked": 1,
+        "http_unresolved": null,
+        "http_external": null,
+        "http_ambiguous_edges": 0,
+        "sqlite_db_mb": 0.143,
+        "load_index_ms_median": 0.04,
+        "find_path_ms": 0.0,
+        "neighborhood_ms": 0.01,
+        "impact_ms": 0.01,
+        "memory_mb_peak": null
+      },
+      "assertions": {
+        "required_total": 2,
+        "required_passed": 2,
+        "required_failed": 0,
+        "must_find_total": 2,
+        "must_find_passed": 2,
+        "must_find_failed": 0,
+        "must_not_total": 0,
+        "must_not_passed": 0,
+        "must_not_failed": 0,
+        "optional_total": 0,
+        "optional_passed": 0,
+        "optional_skipped": 0,
+        "ambiguous": 0,
+        "unsupported": 0,
+        "calibration_failed": false,
+        "outcomes": [
+          {
+            "id": "next-app-page",
+            "kind": "node_exists",
+            "classification": "must_find",
+            "reviewer_status": "ported_from_pytest",
+            "status": "passed",
+            "message": null,
+            "detail": {
+              "node_id": "08f7d1fba5726a801595a5b47cec852d"
+            }
+          },
+          {
+            "id": "next-api-items-route",
+            "kind": "node_exists",
+            "classification": "must_find",
+            "reviewer_status": "ported_from_pytest",
+            "status": "passed",
+            "message": null,
+            "detail": {
+              "node_id": "83242bfc3ed2ac03290d8a36b82c5c50"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "slug": "next_pages_router",
+      "kind": "fixture",
+      "tier": "calibration",
+      "status": "pass",
+      "project_id": "d51ee110-034f-46b6-81a8-297c6b910be7",
+      "performance": {
+        "project_id": "d51ee110-034f-46b6-81a8-297c6b910be7",
+        "commit_sha": null,
+        "index_wall_seconds": 0.025,
+        "job_status": "completed",
+        "job_error": null,
+        "files_indexed": 3,
+        "files_parsed_stats": 3,
+        "warnings_count": 0,
+        "warnings_sample": [],
+        "nodes": 10,
+        "edges": 11,
+        "dependency_edges": 2,
+        "http_calls": 0,
+        "http_linked": null,
+        "http_unresolved": null,
+        "http_external": null,
+        "http_ambiguous_edges": 0,
+        "sqlite_db_mb": 0.111,
+        "load_index_ms_median": 0.04,
+        "find_path_ms": 0.0,
+        "neighborhood_ms": 0.02,
+        "impact_ms": 0.01,
+        "memory_mb_peak": null
+      },
+      "assertions": {
+        "required_total": 1,
+        "required_passed": 1,
+        "required_failed": 0,
+        "must_find_total": 1,
+        "must_find_passed": 1,
+        "must_find_failed": 0,
+        "must_not_total": 0,
+        "must_not_passed": 0,
+        "must_not_failed": 0,
+        "optional_total": 0,
+        "optional_passed": 0,
+        "optional_skipped": 0,
+        "ambiguous": 0,
+        "unsupported": 0,
+        "calibration_failed": false,
+        "outcomes": [
+          {
+            "id": "npr-pages-index",
+            "kind": "node_exists",
+            "classification": "must_find",
+            "reviewer_status": "ported_from_pytest",
+            "status": "passed",
+            "message": null,
+            "detail": {
+              "node_id": "dfa2b1b7b20031b44642f8bbe4ef4f38"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "slug": "workspace_npm",
+      "kind": "fixture",
+      "tier": "calibration",
+      "status": "pass",
+      "project_id": "c3517949-7fbc-42ce-817b-3eb4f1d56d0a",
+      "performance": {
+        "project_id": "c3517949-7fbc-42ce-817b-3eb4f1d56d0a",
+        "commit_sha": null,
+        "index_wall_seconds": 0.029,
+        "job_status": "completed",
+        "job_error": null,
+        "files_indexed": 2,
+        "files_parsed_stats": 2,
+        "warnings_count": 0,
+        "warnings_sample": [],
+        "nodes": 9,
+        "edges": 10,
+        "dependency_edges": 2,
+        "http_calls": 0,
+        "http_linked": null,
+        "http_unresolved": null,
+        "http_external": null,
+        "http_ambiguous_edges": 0,
+        "sqlite_db_mb": 0.106,
+        "load_index_ms_median": 0.04,
+        "find_path_ms": 0.0,
+        "neighborhood_ms": 0.02,
+        "impact_ms": 0.01,
+        "memory_mb_peak": null
+      },
+      "assertions": {
+        "required_total": 2,
+        "required_passed": 2,
+        "required_failed": 0,
+        "must_find_total": 2,
+        "must_find_passed": 2,
+        "must_find_failed": 0,
+        "must_not_total": 0,
+        "must_not_passed": 0,
+        "must_not_failed": 0,
+        "optional_total": 0,
+        "optional_passed": 0,
+        "optional_skipped": 0,
+        "ambiguous": 0,
+        "unsupported": 0,
+        "calibration_failed": false,
+        "outcomes": [
+          {
+            "id": "wsnpm-cross-package-import",
+            "kind": "edge_exists",
+            "classification": "must_find",
+            "reviewer_status": "ported_from_pytest",
+            "status": "passed",
+            "message": null,
+            "detail": {
+              "edge_id": "33f09d4102d42f25bbf840f88246025c",
+              "source_id": "e02d51e13552b97c3ae95c22517d4ef0",
+              "target_id": "72e9e0ffee37b7e470d23f1087c5773e",
+              "confidence": 0.95,
+              "extractor": "ts.analyzer",
+              "match_variant": null
+            }
+          },
+          {
+            "id": "wsnpm-package-shared",
+            "kind": "node_exists",
+            "classification": "must_find",
+            "reviewer_status": "ported_from_pytest",
+            "status": "passed",
+            "message": null,
+            "detail": {
+              "node_id": "b42e4ccd2a7f26fb88f699e2bb2202ee"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "slug": "workspace_pnpm",
+      "kind": "fixture",
+      "tier": "calibration",
+      "status": "pass",
+      "project_id": "a53517aa-b5f1-4056-8a22-410ae44037dd",
+      "performance": {
+        "project_id": "a53517aa-b5f1-4056-8a22-410ae44037dd",
+        "commit_sha": null,
+        "index_wall_seconds": 0.027,
+        "job_status": "completed",
+        "job_error": null,
+        "files_indexed": 2,
+        "files_parsed_stats": 2,
+        "warnings_count": 0,
+        "warnings_sample": [],
+        "nodes": 6,
+        "edges": 6,
+        "dependency_edges": 1,
+        "http_calls": 0,
+        "http_linked": null,
+        "http_unresolved": null,
+        "http_external": null,
+        "http_ambiguous_edges": 0,
+        "sqlite_db_mb": 0.106,
+        "load_index_ms_median": 0.04,
+        "find_path_ms": 0.0,
+        "neighborhood_ms": 0.02,
+        "impact_ms": 0.01,
+        "memory_mb_peak": null
+      },
+      "assertions": {
+        "required_total": 1,
+        "required_passed": 1,
+        "required_failed": 0,
+        "must_find_total": 1,
+        "must_find_passed": 1,
+        "must_find_failed": 0,
+        "must_not_total": 0,
+        "must_not_passed": 0,
+        "must_not_failed": 0,
+        "optional_total": 0,
+        "optional_passed": 0,
+        "optional_skipped": 0,
+        "ambiguous": 0,
+        "unsupported": 0,
+        "calibration_failed": false,
+        "outcomes": [
+          {
+            "id": "wspnpm-package-core",
+            "kind": "node_exists",
+            "classification": "must_find",
+            "reviewer_status": "ported_from_pytest",
+            "status": "passed",
+            "message": null,
+            "detail": {
+              "node_id": "8e1117c18d81741da67999db1a153325"
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "generated_at": "2026-11-27T12:42:41.229891+00:00"
+}

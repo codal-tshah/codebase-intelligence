@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import contextlib
 from collections import defaultdict
 from typing import Any
 
 from ci_core.insights import DEPENDENCY_EDGES, GraphIndex
 from ci_core.models import EdgeType, GraphEdgeView, GraphNodeView, NodeType
 from ci_core.views import ViewModule, register_view
-from ci_core.views._common import node_view
+from ci_core.views._common import include_tests, is_test_node, node_view
 
 BUDGET = 250
 SHOW_MORE = 200
@@ -52,19 +53,13 @@ def _project_id(index: GraphIndex) -> str | None:
 
 
 def _contains_parent(index: GraphIndex) -> dict[str, str]:
-    parent: dict[str, str] = {}
-    for e in index.edges:
-        if e.edge_type == EdgeType.CONTAINS:
-            parent[e.target_id] = e.source_id
-    return parent
+    # Cached on the index: these helpers run once per visible node, so rescanning every edge
+    # here made each explore request O(visible x edges).
+    return index.contains_parent
 
 
 def _contains_children(index: GraphIndex) -> dict[str, list[str]]:
-    ch: dict[str, list[str]] = defaultdict(list)
-    for e in index.edges:
-        if e.edge_type == EdgeType.CONTAINS:
-            ch[e.source_id].append(e.target_id)
-    return ch
+    return index.contains_children
 
 
 def _expand_closure(index: GraphIndex, expanded: set[str]) -> set[str]:
@@ -105,10 +100,7 @@ def _direct_structural_children(index: GraphIndex, nid: str) -> list[str]:
         c = index.nodes.get(cid)
         if c is None:
             continue
-        if node.node_type == NodeType.PROJECT:
-            if c.node_type in (NodeType.PACKAGE, NodeType.MODULE):
-                out.append(cid)
-        elif node.node_type == NodeType.PACKAGE:
+        if node.node_type in (NodeType.PROJECT, NodeType.PACKAGE):
             if c.node_type in (NodeType.PACKAGE, NodeType.MODULE):
                 out.append(cid)
         elif node.node_type == NodeType.MODULE:
@@ -129,8 +121,15 @@ def _direct_structural_children(index: GraphIndex, nid: str) -> list[str]:
     return out
 
 
-def _top_level_roots(index: GraphIndex, proj: str) -> list[str]:
-    kids = _direct_structural_children(index, proj)
+def _structural_children(index: GraphIndex, nid: str, *, show_tests: bool) -> list[str]:
+    kids = _direct_structural_children(index, nid)
+    if show_tests:
+        return kids
+    return [c for c in kids if not is_test_node(index, c)]
+
+
+def _top_level_roots(index: GraphIndex, proj: str, *, show_tests: bool = True) -> list[str]:
+    kids = _structural_children(index, proj, show_tests=show_tests)
     if not kids:
         return []
     if any(index.nodes[i].node_type == NodeType.PACKAGE for i in kids):
@@ -138,11 +137,100 @@ def _top_level_roots(index: GraphIndex, proj: str) -> list[str]:
     return kids
 
 
-def _is_expandable(index: GraphIndex, nid: str) -> bool:
+def _is_expandable(index: GraphIndex, nid: str, *, show_tests: bool = True) -> bool:
     n = index.nodes.get(nid)
     if n is None or n.node_type not in _EXPAND_TYPES:
         return False
-    return bool(_direct_structural_children(index, nid))
+    return bool(_structural_children(index, nid, show_tests=show_tests))
+
+
+# Deepest level offered by "expand to level" (the UI also offers "All", sent as this value).
+MAX_LEVEL = 64
+_DEPTH_ATTR = "_explore_structural_depths"
+
+
+def structural_depths(index: GraphIndex) -> dict[str, int]:
+    """Absolute Explore level of every structural node: top-level roots are level 1, their
+    children level 2, and so on. Cached per loaded index (the store rebuilds it on re-index)."""
+    cached = index.__dict__.get(_DEPTH_ATTR)
+    if isinstance(cached, dict):
+        return cached
+    proj = _project_id(index)
+    depths: dict[str, int] = {}
+    if proj:
+        frontier = _top_level_roots(index, proj)
+        for r in frontier:
+            depths[r] = 1
+        while frontier:
+            nxt: list[str] = []
+            for nid in frontier:
+                for c in _direct_structural_children(index, nid):
+                    if c not in depths:
+                        depths[c] = depths[nid] + 1
+                        nxt.append(c)
+            frontier = nxt
+    index.__dict__[_DEPTH_ATTR] = depths
+    return depths
+
+
+def expansion_for_level(
+    index: GraphIndex,
+    level: int,
+    budget: int = BUDGET,
+    root: str | None = None,
+    *,
+    show_tests: bool = True,
+) -> tuple[set[str], int, bool]:
+    """Expanded set that opens the tree down to absolute `level` (level 1 = top-level roots).
+
+    With `root`, only that node's subtree is opened (and its ancestors, so it is on the canvas).
+    Opens one level at a time. When a whole level does not fit in the visible-node budget, the
+    busiest nodes of that level are opened first until the budget is used, and `capped` is set
+    so the UI can say so. Returns (expanded ids, deepest level reached, capped?).
+    """
+    proj = _project_id(index)
+    if not proj:
+        return set(), 1, False
+    depths = structural_depths(index)
+    expanded: set[str] = set()
+    if root and root in index.nodes and root in depths:
+        parent = _contains_parent(index)
+        cur = parent.get(root)
+        while cur and cur in depths:  # ancestors (below the project) must be open
+            expanded.add(cur)
+            cur = parent.get(cur)
+        frontier = [root]
+        start = depths[root]
+        visible = len(_top_level_roots(index, proj, show_tests=show_tests)) + sum(
+            len(_structural_children(index, a, show_tests=show_tests)) for a in expanded
+        )
+    else:
+        frontier = _top_level_roots(index, proj, show_tests=show_tests)
+        start = 1
+        visible = len(frontier)
+    reached = start
+    for lv in range(start, max(start, level)):
+        openable = [n for n in frontier if _is_expandable(index, n, show_tests=show_tests)]
+        if not openable:
+            break
+        pages = {n: _structural_children(index, n, show_tests=show_tests)[:STRUCT_CHILD_PAGE] for n in openable}
+        total = sum(len(k) for k in pages.values())
+        if visible + total > budget:
+            # partial level: busiest first, so the parts of the code that matter most open first
+            for n in sorted(
+                openable,
+                key=lambda i: (is_test_node(index, i), -index.degree(i), index.nodes[i].name),
+            ):
+                if visible + len(pages[n]) > budget:
+                    continue
+                expanded.add(n)
+                visible += len(pages[n])
+            return expanded, reached, True
+        expanded.update(openable)
+        visible += total
+        frontier = [c for n in openable for c in pages[n]]
+        reached = lv + 1
+    return expanded, reached, False
 
 
 def _collect_visible(
@@ -150,6 +238,8 @@ def _collect_visible(
     proj: str,
     expanded: set[str],
     extra_child_offsets: dict[str, int],
+    *,
+    show_tests: bool = True,
 ) -> tuple[set[str], dict[str, int], dict[str, int]]:
     """
     Visible nodes: roots + recursive children of every expanded node.
@@ -162,8 +252,10 @@ def _collect_visible(
     truncated_children: dict[str, int] = {}
 
     def visit(nid: str) -> None:
+        if not show_tests and is_test_node(index, nid):
+            return
         visible.add(nid)
-        all_ch = _direct_structural_children(index, nid)
+        all_ch = _structural_children(index, nid, show_tests=show_tests)
         child_count[nid] = len(all_ch)
         if nid not in expanded:
             return
@@ -175,15 +267,13 @@ def _collect_visible(
         for c in page:
             visit(c)
 
-    roots = _top_level_roots(index, proj)
+    roots = _top_level_roots(index, proj, show_tests=show_tests)
     for r in roots:
         visit(r)
     return visible, child_count, truncated_children
 
 
-def _lift_to_visible(
-    index: GraphIndex, nid: str | None, visible: set[str], parent: dict[str, str]
-) -> str | None:
+def _lift_to_visible(index: GraphIndex, nid: str | None, visible: set[str], parent: dict[str, str]) -> str | None:
     if nid is None:
         return None
     cur: str | None = nid
@@ -248,19 +338,34 @@ def _aggregate_edges(
         dominant = max(by_type, key=lambda k: by_type[k])
         min_conf = min(conf[(a, b)]) if conf[(a, b)] else 1.0
         uc = raw_counts[(a, b)]
+        agg_props = {
+            "weight": total,
+            "by_type": dict(by_type),
+            "underlying_edge_count": uc,
+            "aggregated": uc > 1 or lift_mismatch[(a, b)],
+        }
+        from ci_core.evidence import classify_edge
+        from ci_core.models import EdgeRecord
+
+        stub = EdgeRecord(
+            id=f"explore-agg:{a}:{b}:{dominant}",
+            project_id="",
+            edge_type=EdgeType(dominant),
+            source_id=a,
+            target_id=b,
+            extractor="explore.view",
+            confidence=min_conf,
+            properties=agg_props,
+        )
         dep_edges.append(
             GraphEdgeView(
-                id=f"explore-agg:{a}:{b}:{dominant}",
+                id=stub.id,
                 source=a,
                 target=b,
                 edge_type=dominant,
                 confidence=min_conf,
-                properties={
-                    "weight": total,
-                    "by_type": dict(by_type),
-                    "underlying_edge_count": uc,
-                    "aggregated": uc > 1 or lift_mismatch[(a, b)],
-                },
+                properties=agg_props,
+                evidence=classify_edge(stub, aggregated=True),
             )
         )
     return contains_out, dep_edges
@@ -279,10 +384,8 @@ def _parse_offsets_param(params: dict[str, Any]) -> dict[str, int]:
                 k, _, v = s.partition("=")
                 k, v = k.strip(), v.strip()
                 if k:
-                    try:
+                    with contextlib.suppress(TypeError, ValueError):
                         out[k] = max(0, int(v))
-                    except (TypeError, ValueError):
-                        pass
         return out
     if isinstance(raw, str) and raw.strip().startswith("{"):
         try:
@@ -291,25 +394,49 @@ def _parse_offsets_param(params: dict[str, Any]) -> dict[str, int]:
             obj = json.loads(raw)
             if isinstance(obj, dict):
                 for k, v in obj.items():
-                    try:
+                    with contextlib.suppress(TypeError, ValueError):
                         out[str(k)] = max(0, int(v))
-                    except (TypeError, ValueError):
-                        pass
         except Exception:
             pass
         return out
     if isinstance(raw, str):
-        for part in raw.split(","):
-            part = part.strip()
+        for chunk in raw.split(","):
+            part = chunk.strip()
             if "=" in part:
                 k, _, v = part.partition("=")
                 k, v = k.strip(), v.strip()
                 if k:
-                    try:
+                    with contextlib.suppress(TypeError, ValueError):
                         out[k] = max(0, int(v))
-                    except (TypeError, ValueError):
-                        pass
     return out
+
+
+def _visible_depths(parent_id: dict[str, str | None]) -> dict[str, int]:
+    """Nesting depth on the canvas (0 = drawn at the root), one pass over a child map."""
+    children: dict[str | None, list[str]] = defaultdict(list)
+    for nid, p in parent_id.items():
+        children[p].append(nid)
+    depth: dict[str, int] = {}
+    queue = [(r, 0) for r in children.get(None, [])]
+    while queue:
+        u, d = queue.pop()
+        depth[u] = d
+        queue.extend((v, d + 1) for v in children.get(u, []))
+    return depth
+
+
+def _nearest_visible_parent(nid: str, visible: set[str], parent_map: dict[str, str]) -> str | None:
+    cur: str | None = nid
+    guard = 0
+    while cur and guard < 512:
+        cand = parent_map.get(cur)
+        if not cand:
+            break
+        if cand in visible:
+            return cand
+        cur = cand
+        guard += 1
+    return None
 
 
 def _explore_visible_bundle(
@@ -317,6 +444,8 @@ def _explore_visible_bundle(
     proj: str,
     expanded_set: set[str],
     extra_child_offsets: dict[str, int],
+    *,
+    show_tests: bool = True,
 ) -> tuple[
     set[str],
     dict[str, int],
@@ -330,39 +459,14 @@ def _explore_visible_bundle(
     Single pass: visible set, per-node total child counts, truncated_children (unshown struct kids),
     parent_id (nearest visible CONTAINS ancestor), depth from visible roots, global truncation.
     """
-    visible, child_count, trunc_page = _collect_visible(index, proj, expanded_set, extra_child_offsets)
+    visible, child_count, trunc_page = _collect_visible(
+        index, proj, expanded_set, extra_child_offsets, show_tests=show_tests
+    )
     parent_map = _contains_parent(index)
 
-    parent_id: dict[str, str | None] = {}
-    for nid in visible:
-        cur: str | None = nid
-        found: str | None = None
-        guard = 0
-        while cur and guard < 512:
-            cand = parent_map.get(cur)
-            if not cand:
-                break
-            if cand in visible:
-                found = cand
-                break
-            cur = cand
-            guard += 1
-        parent_id[nid] = found
+    parent_id = {nid: _nearest_visible_parent(nid, visible, parent_map) for nid in visible}
 
-    depth: dict[str, int] = {}
-    roots = [nid for nid, p in parent_id.items() if p is None]
-    for r in roots:
-        depth[r] = 0
-    queue = list(roots)
-    head = 0
-    while head < len(queue):
-        u = queue[head]
-        head += 1
-        du = depth[u]
-        for v in visible:
-            if parent_id.get(v) == u:
-                depth[v] = du + 1
-                queue.append(v)
+    depth = _visible_depths(parent_id)
 
     truncated_children = dict(trunc_page)
     truncated = False
@@ -370,44 +474,20 @@ def _explore_visible_bundle(
     if len(visible) > BUDGET:
         truncated = True
         reason = f"visible node budget ({BUDGET}) exceeded"
-        ranked = sorted(visible, key=lambda i: (-index.degree(i), index.nodes[i].name))
+        ranked = sorted(
+            visible,
+            key=lambda i: (is_test_node(index, i) if not show_tests else False, -index.degree(i), index.nodes[i].name),
+        )
         keep = set(ranked[:SHOW_MORE])
-        root_ids = set(_top_level_roots(index, proj))
+        root_ids = set(_top_level_roots(index, proj, show_tests=show_tests))
         visible = keep | root_ids | expanded_set
         visible = {v for v in visible if v in index.nodes}
         if len(visible) > BUDGET:
             visible = set(ranked[:BUDGET])
         child_count = {k: v for k, v in child_count.items() if k in visible}
         truncated_children = {k: v for k, v in truncated_children.items() if k in visible}
-        parent_id = {}
-        for nid in visible:
-            cur: str | None = nid
-            found: str | None = None
-            guard = 0
-            while cur and guard < 512:
-                cand = parent_map.get(cur)
-                if not cand:
-                    break
-                if cand in visible:
-                    found = cand
-                    break
-                cur = cand
-                guard += 1
-            parent_id[nid] = found
-        depth = {}
-        roots = [nid for nid, p in parent_id.items() if p is None]
-        for r in roots:
-            depth[r] = 0
-        queue = list(roots)
-        head = 0
-        while head < len(queue):
-            u = queue[head]
-            head += 1
-            du = depth[u]
-            for v in visible:
-                if parent_id.get(v) == u:
-                    depth[v] = du + 1
-                    queue.append(v)
+        parent_id = {nid: _nearest_visible_parent(nid, visible, parent_map) for nid in visible}
+        depth = _visible_depths(parent_id)
 
     return visible, child_count, truncated_children, parent_id, depth, truncated, reason
 
@@ -428,11 +508,32 @@ def build(
         expanded_set = {str(s).strip() for s in expanded_raw if str(s).strip()}
 
     expanded_set = {e for e in expanded_set if e in index.nodes}
+    show_tests = include_tests(params)
+
+    # "Expand to level N": open every node above level N (within the node budget), on top of
+    # what is already expanded. Collapsing is done by the client from `expanded_depths`.
+    level_info: dict[str, Any] = {}
+    raw_level = params.get("expand_to_level")
+    if raw_level not in (None, ""):
+        try:
+            level = max(1, min(MAX_LEVEL, int(raw_level)))
+        except (TypeError, ValueError):
+            level = 1
+        root = params.get("level_root")
+        opened, reached, capped = expansion_for_level(
+            index, level, root=str(root) if root else None, show_tests=show_tests
+        )
+        expanded_set |= opened
+        level_info = {"requested_level": level, "level_reached": reached, "level_capped": capped}
+
+    if not show_tests:
+        expanded_set = {e for e in expanded_set if not is_test_node(index, e)}
+
     expanded_set = _expand_closure(index, expanded_set)
 
     extra_offsets = _parse_offsets_param(params)
-    visible, child_count, truncated_children, parent_id, depth, truncated, reason = (
-        _explore_visible_bundle(index, proj, expanded_set, extra_offsets)
+    visible, child_count, truncated_children, parent_id, depth, truncated, reason = _explore_visible_bundle(
+        index, proj, expanded_set, extra_offsets, show_tests=show_tests
     )
     parent = _contains_parent(index)
 
@@ -440,8 +541,8 @@ def build(
     for nid in sorted(visible, key=lambda i: (index.nodes[i].node_type.value, index.nodes[i].name)):
         n = index.nodes[nid]
         view = node_view(n, index)
-        cnt = child_count.get(nid, len(_direct_structural_children(index, nid)))
-        exp = _is_expandable(index, nid)
+        cnt = child_count[nid] if nid in child_count else len(_structural_children(index, nid, show_tests=show_tests))
+        exp = _is_expandable(index, nid, show_tests=show_tests)
         view.properties["explore_expandable"] = exp
         view.properties["child_count"] = cnt
         view.properties["explore_expanded"] = nid in expanded_set
@@ -453,14 +554,21 @@ def build(
     cedges, dedges = _aggregate_edges(index, visible, parent)
     edges_out = cedges + dedges
 
+    abs_depth = structural_depths(index)
     meta = {
         "explore": {
             "expanded": sorted(expanded_set),
             "project_id": proj,
+            # deepest level in the structural tree (the UI offers levels 1..max_depth)
+            "max_depth": max(abs_depth.values(), default=1),
+            "expanded_depths": {e: abs_depth.get(e, 1) for e in expanded_set},
+            **level_info,
         },
         "truncated": truncated,
         "truncation_reason": reason if truncated else None,
     }
+    if not show_tests:
+        meta["hidden_tests"] = True
     return nodes_out, edges_out, meta
 
 
@@ -472,6 +580,7 @@ def underlying_between(
     cap: int = 200,
     *,
     extra_offsets: dict[str, int] | None = None,
+    show_tests: bool = False,
 ) -> list[dict[str, Any]]:
     """Public helper for API: underlying edges between two visible explore nodes."""
     from ci_core.views.explore_edges import underlying_edges_between_visible
@@ -487,12 +596,10 @@ def underlying_between(
     expanded_set = _expand_closure(index, expanded_set)
 
     visible, _, _, _, _, _, _ = _explore_visible_bundle(
-        index, proj, expanded_set, extra_offsets or {}
+        index, proj, expanded_set, extra_offsets or {}, show_tests=show_tests
     )
     parent = _contains_parent(index)
-    return underlying_edges_between_visible(
-        index, source_id, target_id, visible, parent, cap=cap
-    )
+    return underlying_edges_between_visible(index, source_id, target_id, visible, parent, cap=cap)
 
 
 register_view(

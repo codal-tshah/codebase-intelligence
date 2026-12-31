@@ -4,6 +4,8 @@ version = "0.1.0"
 requires-python = ">=3.12"
 dependencies = [
     "ci-core",
+    "pathspec>=0.12",
+    "pyyaml>=6.0",
 ]
 
 [build-system]

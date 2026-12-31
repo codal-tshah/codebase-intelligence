@@ -1,0 +1,33 @@
+version: 1
+repo: synthetic_django
+reviewer: ported_from_pytest
+source_justification: backend/benchmarks/questions.yaml + shop/views.py
+
+assertions:
+  - id: dj-urlconf-items
+    kind: node_exists
+    classification: must_find
+    reviewer_status: ported_from_pytest
+    spec:
+      entity:
+        name: list_items
+        type: Function
+        path: shop/views.py
+      source_justification:
+        file: shop/views.py
+
+  - id: dj-reads-item-model
+    kind: edge_exists
+    classification: must_find
+    reviewer_status: ported_from_pytest
+    spec:
+      source:
+        resolve: list_items
+      target:
+        name: Item
+        type: Model
+      edge:
+        type: READS_MODEL
+        direction: out
+      source_justification:
+        file: shop/views.py

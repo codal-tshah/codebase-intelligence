@@ -3,7 +3,16 @@ import { useMemo, useState } from "react";
 import { EDGE_STYLE, layerColor } from "../graphTheme";
 import { highlightLines, languageOf } from "../highlight";
 import { NodeIcon } from "../icons";
-import type { GraphEdge, HttpCallInfo, Layer, NodeDetail, SourceSnippet, UnderlyingEdgesPayload } from "../types";
+import { evidenceSummary, tierLabel } from "../evidence";
+import type {
+  EvidenceInfo,
+  GraphEdge,
+  HttpCallInfo,
+  Layer,
+  NodeDetail,
+  SourceSnippet,
+  UnderlyingEdgesPayload,
+} from "../types";
 
 type Props = {
   detail: NodeDetail | null;
@@ -66,6 +75,7 @@ export function Inspector({
           onAsk={onAsk}
           explore={explore}
           onToggleExplore={onToggleExplore}
+          hasSource={Boolean(source)}
         />
       ) : null}
       {source || !detail ? <SourceView source={source} highlight={highlight} /> : null}
@@ -112,10 +122,14 @@ function ExploreEdgeCard({
         </button>
       </h2>
       <p className="muted">
-        Confidence {Math.round((edge.confidence ?? 1) * 100)}%
-        {weight > 1 ? ` · weight ${weight}` : ""}
-        {Boolean(props.aggregated) ? " · aggregated" : ""}
+        Confidence {Math.round((edge.confidence ?? 1) * 100)}%{weight > 1 ? ` · weight ${weight}` : ""}
+        {props.aggregated ? " · aggregated" : ""}
       </p>
+      {edge.evidence ? (
+        <p className="evidence-line muted" title={edge.evidence.reason_code}>
+          {evidenceSummary(edge.evidence)}
+        </p>
+      ) : null}
       {Object.keys(byType).length > 0 ? (
         <div className="chip-row">
           {Object.entries(byType).map(([t, c]) => (
@@ -142,6 +156,12 @@ function ExploreEdgeCard({
                 <button type="button" className="link-inline" onClick={() => onNavigate(ue.target_id)}>
                   {ue.target_id.slice(0, 10)}…
                 </button>
+                {ue.evidence ? (
+                  <span className="muted evidence-inline" title={ue.evidence.reason_code}>
+                    {" "}
+                    · {tierLabel(ue.evidence.tier)}
+                  </span>
+                ) : null}
               </li>
             ))}
           </ul>
@@ -163,7 +183,8 @@ function NodeCard({
   onAsk,
   explore,
   onToggleExplore,
-}: Omit<Props, "source" | "highlight" | "detail"> & { detail: NodeDetail }) {
+  hasSource,
+}: Omit<Props, "source" | "highlight" | "detail"> & { detail: NodeDetail; hasSource: boolean }) {
   const { node, edges, neighbors } = detail;
   const props = node.properties ?? {};
   const layerId = props.layer as string | undefined;
@@ -173,18 +194,34 @@ function NodeCard({
   const httpCalls = (props.http_calls as HttpCallInfo[] | undefined) ?? [];
   const route = (props.route as string | undefined) ?? undefined;
   const confidence = node.confidence ?? 1;
+  const isContainer = node.node_type === "Package" || node.node_type === "Project";
 
-  const grouped = new Map<string, { id: string; dir: "out" | "in"; low: boolean }[]>();
-  for (const e of edges as { edge_type: string; source_id: string; target_id: string; confidence?: number }[]) {
+  const grouped = new Map<
+    string,
+    { id: string; dir: "out" | "in"; low: boolean; evidence?: EvidenceInfo; extractor?: string }[]
+  >();
+  for (const e of edges) {
     const out = e.source_id === node.id;
     // Containment: list what this node contains (its parent is already in the breadcrumbs).
     if (e.edge_type === "CONTAINS" && !out) continue;
-    const key = e.edge_type === "CONTAINS" ? "Contains" : `${out ? "→" : "←"} ${EDGE_STYLE[e.edge_type]?.label ?? e.edge_type}`;
+    const key =
+      e.edge_type === "CONTAINS" ? "Contains" : `${out ? "→" : "←"} ${EDGE_STYLE[e.edge_type]?.label ?? e.edge_type}`;
     const id = out ? e.target_id : e.source_id;
     const list = grouped.get(key) ?? [];
-    if (!list.some((x) => x.id === id)) list.push({ id, dir: out ? "out" : "in", low: (e.confidence ?? 1) < 0.7 });
+    if (!list.some((x) => x.id === id))
+      list.push({
+        id,
+        dir: out ? "out" : "in",
+        low: (e.confidence ?? 1) < 0.7,
+        evidence: e.evidence,
+        extractor: e.extractor,
+      });
     grouped.set(key, list);
   }
+  const unresolvedHttp = httpCalls.filter(
+    (c) => c.match_variant === "unresolved" || (!c.endpoint_id && !c.external_host),
+  );
+  const linkedHttp = httpCalls.filter((c) => !unresolvedHttp.includes(c));
 
   const askAbout =
     node.node_type === "Endpoint"
@@ -204,11 +241,13 @@ function NodeCard({
             {node.node_type}
           </span>
           {layer ? (
-            <span className="badge badge-layer" style={{ borderColor: layerColor(layers, layer.id), color: layerColor(layers, layer.id) }}>
+            <span className="badge badge-layer" style={{ ["--layer" as string]: layerColor(layers, layer.id) }}>
               {layer.name}
             </span>
           ) : null}
-          {props.complexity ? <span className={`pill pill--${props.complexity as string}`}>{props.complexity as string}</span> : null}
+          {props.complexity ? (
+            <span className={`pill pill--${props.complexity as string}`}>{props.complexity as string}</span>
+          ) : null}
           {props.framework ? <span className="badge">{props.framework as string}</span> : null}
           {confidence < 0.8 ? (
             <span className="badge badge-warn" title="Inferred by heuristics; verify in source">
@@ -217,13 +256,17 @@ function NodeCard({
           ) : null}
         </div>
         <h2>{node.name}</h2>
+        {node.evidence ? (
+          <p className="evidence-line muted" title={node.evidence.reason_code}>
+            {evidenceSummary(node.evidence)}
+          </p>
+        ) : null}
         {summary ? <p className="detail-summary">{summary}</p> : null}
-        {node.qualified_name &&
-        node.qualified_name !== node.source_path &&
-        node.qualified_name !== node.source_path?.replace(/\.[^./]+$/, "") ? (
+        {node.qualified_name && !sameAsPath(node.qualified_name, node.source_path) ? (
           <p className="mono muted">{node.qualified_name}</p>
         ) : null}
-        {node.source_path ? (
+        {/* the source block below already shows the path */}
+        {node.source_path && !hasSource ? (
           <p className="file-path">
             {node.source_path}
             {node.start_line ? `:${node.start_line}` : ""}
@@ -252,7 +295,12 @@ function NodeCard({
         ) : null}
         <div className="detail-actions">
           {explore?.expandable && onToggleExplore ? (
-            <button type="button" className="btn secondary small" onClick={onToggleExplore} title="Show or hide children under this node">
+            <button
+              type="button"
+              className="btn secondary small"
+              onClick={onToggleExplore}
+              title="Show or hide children under this node"
+            >
               {explore.expanded ? (
                 <>
                   <ChevronDown size={14} strokeWidth={1.5} aria-hidden />
@@ -270,7 +318,12 @@ function NodeCard({
             <MessageSquare size={14} strokeWidth={1.5} aria-hidden />
             Ask about this
           </button>
-          <button type="button" className="btn ghost small" onClick={() => onFocus(node.id)} title="Show only this node's neighbourhood">
+          <button
+            type="button"
+            className="btn ghost small"
+            onClick={() => onFocus(node.id)}
+            title="Show only this node's neighbourhood"
+          >
             <Crosshair size={14} strokeWidth={1.5} aria-hidden />
             Focus
           </button>
@@ -278,29 +331,59 @@ function NodeCard({
             <GitFork size={14} strokeWidth={1.5} aria-hidden />
             Impact
           </button>
-          <button type="button" className="btn ghost small" onClick={onPathFrom} title="Trace a dependency path from here">
+          <button
+            type="button"
+            className="btn ghost small"
+            onClick={onPathFrom}
+            title="Trace a dependency path from here"
+          >
             <Route size={14} strokeWidth={1.5} aria-hidden />
             Path
           </button>
         </div>
       </div>
 
-      {httpCalls.length > 0 ? (
+      {linkedHttp.length > 0 ? (
         <div className="relations">
           <details open>
             <summary>
-              HTTP requests <span className="muted">{httpCalls.length}</span>
+              HTTP requests <span className="muted">{linkedHttp.length}</span>
             </summary>
             <ul>
-              {httpCalls.map((c, i) => (
+              {linkedHttp.map((c, i) => (
                 <li key={i}>
-                  <button type="button" disabled={!c.endpoint_id} onClick={() => c.endpoint_id && onNavigate(c.endpoint_id)}>
-                    <span className={`method method--${c.method ?? "GET"}`}>
-                      {c.method ?? "GET"}
-                    </span>
+                  <button
+                    type="button"
+                    disabled={!c.endpoint_id}
+                    onClick={() => c.endpoint_id && onNavigate(c.endpoint_id)}
+                  >
+                    <span className={`method method--${c.method ?? "GET"}`}>{c.method ?? "GET"}</span>
                     <span className="impact-name mono">{c.url}</span>
-                    <span className="impact-sub">{c.endpoint ? `→ ${c.endpoint}` : c.external_host ? "external" : "unmatched"}</span>
+                    <span className="impact-sub">
+                      {c.endpoint ? `→ ${c.endpoint}` : c.external_host ? "external" : "unmatched"}
+                    </span>
+                    {c.evidence ? <span className="impact-sub muted">{tierLabel(c.evidence.tier)}</span> : null}
                   </button>
+                </li>
+              ))}
+            </ul>
+          </details>
+        </div>
+      ) : null}
+      {unresolvedHttp.length > 0 ? (
+        <div className="relations">
+          <details open>
+            <summary>
+              Unresolved HTTP <span className="muted">{unresolvedHttp.length}</span>
+            </summary>
+            <ul>
+              {unresolvedHttp.map((c, i) => (
+                <li key={i}>
+                  <span className={`method method--${c.method ?? "GET"}`}>{c.method ?? "GET"}</span>
+                  <span className="impact-name mono">{c.url}</span>
+                  <span className="impact-sub muted">
+                    {c.evidence?.reason ?? "Backend endpoint could not be resolved"}
+                  </span>
                 </li>
               ))}
             </ul>
@@ -310,35 +393,58 @@ function NodeCard({
 
       {grouped.size > 0 ? (
         <div className="relations">
-          {[...grouped.entries()].sort(([a], [b]) => (a === "Contains" ? -1 : b === "Contains" ? 1 : 0)).map(([label, items]) => (
-            <details key={label} open={items.length <= 6}>
-              <summary>
-                {label} <span className="muted">{items.length}</span>
-              </summary>
-              <ul>
-                {items.slice(0, 40).map((it) => {
-                  const n = neighbors[it.id];
-                  if (!n) return null;
-                  return (
-                    <li key={it.id}>
-                      <button type="button" onClick={() => onNavigate(it.id)} title={it.low ? "low-confidence (inferred) relation" : undefined}>
-                        <span className="legend-dot" style={{ background: layerColor(layers, n.layer) }} />
-                        <span className="impact-name">{n.name}</span>
-                        <span className="impact-sub">
-                          {n.node_type}
-                          {it.low ? " · inferred" : ""}
-                        </span>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            </details>
-          ))}
+          {[...grouped.entries()]
+            .sort(([a], [b]) => (a === "Contains" ? -1 : b === "Contains" ? 1 : 0))
+            .map(([label, items]) => (
+              <details key={label} open={label === "Contains" || items.length <= 6}>
+                <summary>
+                  {label} <span className="muted">{items.length}</span>
+                </summary>
+                <ul>
+                  {items.slice(0, label === "Contains" ? 200 : 40).map((it) => {
+                    const n = neighbors[it.id];
+                    if (!n) return null;
+                    return (
+                      <li key={it.id}>
+                        <button
+                          type="button"
+                          onClick={() => onNavigate(it.id)}
+                          title={it.low ? "low-confidence (inferred) relation" : undefined}
+                        >
+                          <span className="legend-dot" style={{ background: layerColor(layers, n.layer) }} />
+                          <span className="impact-name">{n.name}</span>
+                          <span className="impact-sub">
+                            {n.node_type}
+                            {it.low ? " · inferred" : ""}
+                            {it.evidence ? ` · ${tierLabel(it.evidence.tier)}` : ""}
+                            {it.extractor ? ` · ${it.extractor}` : ""}
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+                {items.length > (label === "Contains" ? 200 : 40) ? (
+                  <p className="muted pad">
+                    +{items.length - (label === "Contains" ? 200 : 40)} more · use ⌘K to find one
+                  </p>
+                ) : null}
+              </details>
+            ))}
         </div>
+      ) : isContainer ? (
+        <p className="muted code-empty">No indexed children under this {node.node_type.toLowerCase()}.</p>
       ) : null}
     </>
   );
+}
+
+/** "a.b.c" vs "a/b/c.py" (or a path that merely ends with it) is the same information twice. */
+function sameAsPath(qualified: string, path?: string | null): boolean {
+  if (!path) return false;
+  const noExt = path.replace(/\.[^./]+$/, "");
+  const dotted = qualified.replace(/\./g, "/");
+  return qualified === path || qualified === noExt || noExt.endsWith(dotted) || noExt.endsWith(`${dotted}/__init__`);
 }
 
 function SourceView({ source, highlight }: { source: SourceSnippet | null; highlight: [number, number] | null }) {
@@ -349,6 +455,13 @@ function SourceView({ source, highlight }: { source: SourceSnippet | null; highl
   );
   if (!source) {
     return <p className="muted code-empty">No indexed source file for this selection.</p>;
+  }
+  if (!source.content.trim()) {
+    return (
+      <p className="muted code-empty">
+        <span className="mono">{source.path}</span> is empty.
+      </p>
+    );
   }
   const at = highlight?.[0] ?? source.start;
   const editorHref = source.abs_path ? `vscode://file/${source.abs_path}:${at}` : undefined;
@@ -385,7 +498,8 @@ function SourceView({ source, highlight }: { source: SourceSnippet | null; highl
           ) : null}
         </span>
       </div>
-      <pre className="code-lines">
+      {/* focusable so keyboard users can scroll long lines (WCAG 2.1.1) */}
+      <pre className="code-lines" tabIndex={0} aria-label={`${source.path} lines ${source.start} to ${source.end}`}>
         {tokens.map((line, i) => {
           const n = source.start + i;
           const hot = highlight && n >= highlight[0] && n <= highlight[1];
